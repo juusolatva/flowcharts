@@ -193,3 +193,7 @@ uv run pyright         # type check
 ```
 
 The architecture is frontend (tree-sitter, Python only for now) → language-neutral CFG engine → IR → backends (JSON, Graphviz, Mermaid). See `AGENTS.md` for the architecture and project rules.
+
+## License
+
+[MIT](LICENSE)
