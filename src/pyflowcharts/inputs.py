@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -70,27 +70,34 @@ def _walk(top: Path, excludes: list[str], errors: list[str]) -> list[Input]:
         directory = Path(dirpath)
         rel_dir = PurePosixPath(*directory.relative_to(top).parts)
         dirnames[:] = sorted(
-            name
-            for name in dirnames
-            if not name.startswith(".")
-            and name not in _SKIPPED_DIRS
-            and not (directory / name).is_symlink()
-            and not _excluded(rel_dir / name, True, excludes)
+            name for name in dirnames if _walk_into(directory, rel_dir, name, excludes)
         )
         for name in filenames:
             path = directory / name
             rel = rel_dir / name
-            if (
-                name.startswith(".")
-                or path.suffix.lower() not in extensions
-                or not path.is_file()
-                or _excluded(rel, False, excludes)
-            ):
-                continue
-            key = rel.parent / PurePosixPath(name).stem
-            found.append((rel.parts, Input(path, key, explicit=False)))
+            if _charted(path, rel, extensions, excludes):
+                key = rel.parent / PurePosixPath(name).stem
+                found.append((rel.parts, Input(path, key, explicit=False)))
     found.sort(key=lambda item: item[0])
     return [item for _, item in found]
+
+
+def _walk_into(directory: Path, rel_dir: PurePosixPath, name: str, excludes: list[str]) -> bool:
+    """Whether the walk descends into the subdirectory ``name``: not hidden, skipped, a
+    symlink or excluded."""
+    if name.startswith(".") or name in _SKIPPED_DIRS:
+        return False
+    return not (directory / name).is_symlink() and not _excluded(rel_dir / name, True, excludes)
+
+
+def _charted(
+    path: Path, rel: PurePosixPath, extensions: Container[str], excludes: list[str]
+) -> bool:
+    """Whether a walked file is charted: a visible regular file of a supported language that
+    no pattern excludes."""
+    if path.name.startswith(".") or path.suffix.lower() not in extensions:
+        return False
+    return path.is_file() and not _excluded(rel, False, excludes)
 
 
 def _excluded(rel: PurePosixPath, is_dir: bool, excludes: list[str]) -> bool:
@@ -135,15 +142,33 @@ def collision_error(
     ``allow_prefixes``). ``hint`` ends the same-key and prefix messages. With ``fold_case``,
     keys are compared as a case-insensitive file system would (``A`` and ``a`` collide)."""
     fold = case_key if fold_case else _same
-    taken = {fold(key): (key, reason) for key, reason in (reserved or {}).items()}
+    return (
+        _reserved_collision(inputs, reserved or {}, fold)
+        or _same_key_collision(inputs, fold, hint)
+        or (None if allow_prefixes else _prefix_collision(inputs, fold, hint))
+    )
+
+
+def _folded_parts(item: Input, fold: Callable[[str], str]) -> tuple[str, ...]:
+    return tuple(fold(part) for part in item.key.parts)
+
+
+def _reserved_collision(
+    inputs: list[Input], reserved: Mapping[str, str], fold: Callable[[str], str]
+) -> str | None:
+    taken = {fold(key): (key, reason) for key, reason in reserved.items()}
     for item in inputs:
         if (hit := taken.get(fold(item.key.as_posix()))) is not None:
             key, reason = hit
             how = "" if key == item.key.as_posix() else f", which differs only in case from '{key}'"
             return f"error: output name collision: {item.path} maps to '{item.key}'{how}; {reason}"
+    return None
+
+
+def _same_key_collision(inputs: list[Input], fold: Callable[[str], str], hint: str) -> str | None:
     by_key: dict[tuple[str, ...], Input] = {}
     for item in inputs:
-        parts = tuple(fold(part) for part in item.key.parts)
+        parts = _folded_parts(item, fold)
         if (first := by_key.get(parts)) is not None:
             if first.key == item.key:
                 maps = f"both map to '{item.key}'"
@@ -151,8 +176,14 @@ def collision_error(
                 maps = f"map to '{first.key}' and '{item.key}', which differ only in case"
             return f"error: output name collision: {first.path} and {item.path} {maps}; {hint}"
         by_key[parts] = item
-    for item in () if allow_prefixes else inputs:
-        parts = tuple(fold(part) for part in item.key.parts)
+    return None
+
+
+def _prefix_collision(inputs: list[Input], fold: Callable[[str], str], hint: str) -> str | None:
+    """Called only when no two keys are equal, so each folded key maps to one input."""
+    by_key = {_folded_parts(item, fold): item for item in inputs}
+    for item in inputs:
+        parts = _folded_parts(item, fold)
         for n in range(1, len(parts)):
             if (short := by_key.get(parts[:n])) is not None:
                 case = (
