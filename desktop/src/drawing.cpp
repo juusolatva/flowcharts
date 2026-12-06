@@ -181,8 +181,7 @@ bool addText(const QJsonObject &op, const Style &style, Drawing &drawing, QStrin
 
 // Upper-case shape operations are filled; "L" is a polyline.
 bool isShape(const QString &kind) {
-    static const QStringList shapes{"e", "E", "p", "P", "b", "B", "L"};
-    return shapes.contains(kind);
+    return kind.size() == 1 && QStringLiteral("eEpPbBL").contains(kind.front());
 }
 
 bool isFilled(const QString &kind) {
