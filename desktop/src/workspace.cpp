@@ -3,6 +3,20 @@
 #include <limits>
 
 namespace flowcharts {
+namespace {
+
+// Why one entry of a snapshot's "documents" cannot be shown, or an empty string.
+QString documentError(const QJsonObject &entry) {
+    const auto doc = entry["document"].toObject();
+    if (doc["schema_version"] != QJsonValue(3))
+        return "Unsupported document schema; this GUI requires IR schema version 3";
+    if (!entry["source_text"].isString() || !doc["source"].isString() ||
+        !doc["functions"].isArray())
+        return "Malformed document in workspace snapshot";
+    return {};
+}
+
+} // namespace
 
 bool Workspace::setSnapshot(const QJsonObject &snapshot, QString &error) {
     if (!snapshot["generation"].isDouble() || snapshot["generation"].toInt() < 1 ||
@@ -11,15 +25,8 @@ bool Workspace::setSnapshot(const QJsonObject &snapshot, QString &error) {
         return false;
     }
     for (const auto &value : snapshot["documents"].toArray()) {
-        const auto entry = value.toObject();
-        const auto doc = entry["document"].toObject();
-        if (doc["schema_version"] != QJsonValue(3)) {
-            error = "Unsupported document schema; this GUI requires IR schema version 3";
-            return false;
-        }
-        if (!entry["source_text"].isString() || !doc["source"].isString() ||
-            !doc["functions"].isArray()) {
-            error = "Malformed document in workspace snapshot";
+        if (const auto problem = documentError(value.toObject()); !problem.isEmpty()) {
+            error = problem;
             return false;
         }
     }
@@ -137,32 +144,42 @@ std::optional<ChartRef> Workspace::findChart(const QString &source, const QStrin
     return std::nullopt;
 }
 
-std::optional<ChartRef> Workspace::target(const ChartRef &ref, const QString &id) const {
-    if (ref.document < 0) {
-        const int separator = id.indexOf('#');
-        bool ok = false;
-        const int index = id.left(separator).toInt(&ok);
-        if (ChartRef result{index, id.mid(separator + 1)};
-            separator > 0 && ok && index >= 0 && !chart(result).isEmpty())
-            return result;
+std::optional<ChartRef> Workspace::callGraphTarget(const QString &id) const {
+    // Call-graph node IDs are "{document index}#{qualname}".
+    const int separator = id.indexOf('#');
+    if (separator <= 0)
         return std::nullopt;
+    bool ok = false;
+    const int index = id.left(separator).toInt(&ok);
+    if (ChartRef result{index, id.mid(separator + 1)}; ok && index >= 0 && !chart(result).isEmpty())
+        return result;
+    return std::nullopt;
+}
+
+bool Workspace::addCallTarget(const QJsonObject &target, std::optional<ChartRef> &result) const {
+    const auto docs = m_snapshot["documents"].toArray();
+    for (int i = 0; i < docs.size(); ++i) {
+        const auto doc = document(i)["document"].toObject();
+        ChartRef candidate{i, target["qualname"].toString()};
+        if (doc["module_name"] != target["module"] || chart(candidate).isEmpty())
+            continue;
+        if (result && !(*result == candidate))
+            return false;
+        result = candidate;
     }
+    return true;
+}
+
+std::optional<ChartRef> Workspace::target(const ChartRef &ref, const QString &id) const {
+    if (ref.document < 0)
+        return callGraphTarget(id);
     std::optional<ChartRef> result;
     for (const auto &value : chart(ref)["calls"].toArray()) {
         const auto call = value.toObject();
         if (call["node"].toString() != id || !call["target"].isObject())
             continue;
-        const auto target = call["target"].toObject();
-        const auto docs = m_snapshot["documents"].toArray();
-        for (int i = 0; i < docs.size(); ++i) {
-            const auto doc = document(i)["document"].toObject();
-            ChartRef candidate{i, target["qualname"].toString()};
-            if (doc["module_name"] != target["module"] || chart(candidate).isEmpty())
-                continue;
-            if (result && !(*result == candidate))
-                return std::nullopt;
-            result = candidate;
-        }
+        if (!addCallTarget(call["target"].toObject(), result))
+            return std::nullopt;
     }
     return result;
 }
