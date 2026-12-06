@@ -3,14 +3,22 @@
 #include <QFontMetricsF>
 #include <QJsonArray>
 #include <cmath>
+#include <limits>
 
 namespace flowcharts {
 namespace {
 
+bool inRange(double value, double low, double high) {
+    return std::isfinite(value) && low <= value && value <= high;
+}
+
+bool finite(const QJsonValue &value) {
+    return value.isDouble() && std::isfinite(value.toDouble());
+}
+
 bool point(const QJsonValue &value, QPointF &result) {
     const auto xy = value.toArray();
-    if (xy.size() != 2 || !xy[0].isDouble() || !xy[1].isDouble() ||
-        !std::isfinite(xy[0].toDouble()) || !std::isfinite(xy[1].toDouble()))
+    if (xy.size() != 2 || !finite(xy[0]) || !finite(xy[1]))
         return false;
     result = {xy[0].toDouble(), -xy[1].toDouble()};
     return true;
@@ -31,7 +39,7 @@ bool ellipse(const QJsonArray &rect, QPainterPath &path) {
     if (rect.size() != 4)
         return false;
     for (const auto &v : rect) {
-        if (!v.isDouble() || !std::isfinite(v.toDouble()))
+        if (!finite(v))
             return false;
     }
     const qreal rx = rect[2].toDouble();
@@ -54,6 +62,14 @@ bool vertices(const QJsonArray &points, QVector<QPointF> &result) {
     return true;
 }
 
+bool bezier(const QVector<QPointF> &points, QPainterPath &path) {
+    if ((points.size() - 1) % 3 != 0)
+        return false;
+    for (qsizetype i = 1; i + 2 < points.size(); i += 3)
+        path.cubicTo(points[i], points[i + 1], points[i + 2]);
+    return true;
+}
+
 bool geometry(const QJsonObject &op, QPainterPath &path) {
     const auto kind = op["op"].toString();
     if (kind == "e" || kind == "E")
@@ -62,13 +78,8 @@ bool geometry(const QJsonObject &op, QPainterPath &path) {
     if (!vertices(op["points"].toArray(), points))
         return false;
     path.moveTo(points[0]);
-    if (kind == "b" || kind == "B") {
-        if ((points.size() - 1) % 3 != 0)
-            return false;
-        for (qsizetype i = 1; i + 2 < points.size(); i += 3)
-            path.cubicTo(points[i], points[i + 1], points[i + 2]);
-        return true;
-    }
+    if (kind == "b" || kind == "B")
+        return bezier(points, path);
     for (qsizetype i = 1; i < points.size(); ++i)
         path.lineTo(points[i]);
     if (kind == "p" || kind == "P")
@@ -99,7 +110,7 @@ bool setColor(const QJsonObject &op, bool stroke, Style &style, QString &error) 
 
 bool setFont(const QJsonObject &op, Style &style, QString &error) {
     const auto size = op["size"].toDouble();
-    if (!std::isfinite(size) || size < 1 || size > 10000) {
+    if (!inRange(size, 1, 10000)) {
         error = "Invalid Graphviz font size";
         return false;
     }
@@ -119,7 +130,7 @@ void setFontFlags(const QJsonObject &op, Style &style) {
 bool setLineWidth(const QString &name, QPen &pen, QString &error) {
     bool ok = false;
     const auto width = name.mid(13, name.size() - 14).toDouble(&ok);
-    if (!ok || !std::isfinite(width) || width < 0 || width > 10000) {
+    if (!ok || !inRange(width, 0, 10000)) {
         error = "Invalid Graphviz line width";
         return false;
     }
@@ -152,8 +163,8 @@ bool addText(const QJsonObject &op, const Style &style, Drawing &drawing, QStrin
     primitive.font = style.font;
     primitive.pen = style.pen;
     primitive.textWidth = op["width"].toDouble();
-    if (!point(op["pt"], primitive.position) || !std::isfinite(primitive.textWidth) ||
-        primitive.textWidth < 0) {
+    if (!point(op["pt"], primitive.position) ||
+        !inRange(primitive.textWidth, 0, std::numeric_limits<double>::max())) {
         error = "Invalid Graphviz text geometry";
         return false;
     }
@@ -168,16 +179,20 @@ bool addText(const QJsonObject &op, const Style &style, Drawing &drawing, QStrin
     return true;
 }
 
+// Upper-case shape operations are filled; "L" is a polyline.
 bool isShape(const QString &kind) {
-    return kind == "e" || kind == "E" || kind == "p" || kind == "P" || kind == "b" || kind == "B" ||
-           kind == "L";
+    return kind.size() == 1 && QStringLiteral("eEpPbBL").contains(kind.front());
+}
+
+bool isFilled(const QString &kind) {
+    return kind == "E" || kind == "P" || kind == "B";
 }
 
 bool addShape(const QJsonObject &op, const QString &kind, const Style &style, bool selectable,
               Drawing &drawing, QString &error) {
     Primitive primitive;
     primitive.pen = style.pen;
-    if (kind == "E" || kind == "P" || kind == "B")
+    if (isFilled(kind))
         primitive.brush = style.fill;
     if (!geometry(op, primitive.path)) {
         error = "Invalid Graphviz path geometry";

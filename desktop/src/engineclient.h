@@ -37,6 +37,8 @@ private:
     void dispatch();
     void readOutput();
     void accept(const QJsonObject &response);
+    // Whether a response answers the request in flight (see accept for the null-ID case).
+    bool answersActive(const QJsonObject &response) const;
     void fail(const QString &message);
     void stop();
 

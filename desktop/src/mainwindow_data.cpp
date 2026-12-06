@@ -35,26 +35,29 @@ void MainWindow::openPaths(const QStringList &paths) {
 }
 
 void MainWindow::acceptResult(qint64 id, const QString &method, const QJsonObject &result) {
+    if (m_requests.stale(id, method))
+        return;
     if (method == "open") {
-        if (id == m_requests.open)
-            applySnapshot(result["snapshot"].toObject());
+        applySnapshot(result["snapshot"].toObject());
     } else if (method == "refresh") {
-        if (id != m_requests.refresh)
-            return;
         m_requests.refreshError.clear();
         if (result["changed"].toBool())
             applySnapshot(result["snapshot"].toObject());
-    } else if (method == "graph" && id == m_requests.graph) {
-        if (result["generation"].toInt() != m_workspace.generation())
-            return;
-        GraphLayout graph;
-        if (QString error; !parseLayout(result["layout"].toObject(), graph, error)) {
-            m_graph->clearGraph(error);
-            reportError(error);
-            return;
-        }
-        m_graph->setGraph(graph, m_workspace.key(m_current));
+    } else if (method == "graph") {
+        acceptGraph(result);
     }
+}
+
+void MainWindow::acceptGraph(const QJsonObject &result) {
+    if (result["generation"].toInt() != m_workspace.generation())
+        return;
+    GraphLayout graph;
+    if (QString error; !parseLayout(result["layout"].toObject(), graph, error)) {
+        m_graph->clearGraph(error);
+        reportError(error);
+        return;
+    }
+    m_graph->setGraph(graph, m_workspace.key(m_current));
 }
 
 void MainWindow::applySnapshot(const QJsonObject &snapshot) {

@@ -48,6 +48,9 @@ public:
 
 private:
     QJsonObject document(int index) const;
+    std::optional<ChartRef> callGraphTarget(const QString &id) const;
+    // Adds the chart a linked call target names; false if it differs from one found earlier.
+    bool addCallTarget(const QJsonObject &target, std::optional<ChartRef> &result) const;
     QJsonObject m_snapshot;
 };
 

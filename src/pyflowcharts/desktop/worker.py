@@ -20,6 +20,11 @@ from pyflowcharts.text import escape_surrogates
 PROTOCOL_VERSION = 1
 MAX_REQUEST_BYTES = 1024 * 1024
 _NEWLINES = ("\n", b"\n")
+_PARAMS: dict[str, frozenset[str]] = {
+    "open": frozenset({"paths"}),
+    "refresh": frozenset(),
+    "graph": frozenset({"generation", "document", "qualname"}),
+}
 
 
 class ProtocolError(Exception):
@@ -59,19 +64,8 @@ class Session:
         try:
             if not isinstance(payload, dict):
                 raise ProtocolError("invalid_request", "Expected an object")
-            candidate = payload.get("id")
-            if type(candidate) is int and 0 <= candidate <= 2**53 - 1:
-                request_id = candidate
-            if request_id is None:
-                raise ProtocolError("invalid_request", "id must be a non-negative safe integer")
-            version = payload.get("protocol_version")
-            if type(version) is not int:
-                raise ProtocolError("invalid_request", "protocol_version must be an integer")
-            if version != PROTOCOL_VERSION:
-                raise ProtocolError("unsupported_protocol", "Expected desktop protocol version 1")
-            method, params = payload.get("method"), payload.get("params", {})
-            if not isinstance(method, str) or not isinstance(params, dict):
-                raise ProtocolError("invalid_request", "Expected method string and params object")
+            request_id = _request_id(payload)
+            method, params = _method_and_params(payload)
             result = self._dispatch(method, params)
         except ProtocolError as error:
             return _error(request_id, error.code, str(error))
@@ -88,27 +82,14 @@ class Session:
         }
 
     def _dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
-        allowed = {
-            "open": {"paths"},
-            "refresh": set(),
-            "graph": {"generation", "document", "qualname"},
-        }
-        if method in allowed and (unknown := params.keys() - allowed[method]):
+        if method in _PARAMS and (unknown := params.keys() - _PARAMS[method]):
             raise ProtocolError(
                 "invalid_request", f"Unknown parameters: {', '.join(sorted(unknown))}"
             )
         match method:
             case "open":
-                paths = params.get("paths")
-                if (
-                    not isinstance(paths, list)
-                    or not paths
-                    or any(not isinstance(p, str) or not p or "\0" in p for p in paths)
-                ):
-                    raise ProtocolError(
-                        "invalid_request", "paths must be a non-empty array of paths"
-                    )
-                self._workspace = Workspace([Path(p) for p in paths], [], ChartOptions())
+                paths = _open_paths(params)
+                self._workspace = Workspace(paths, [], ChartOptions())
                 self._cache.clear()
                 return {"snapshot": _snapshot(self._workspace.current())}
             case "refresh":
@@ -136,19 +117,55 @@ class Session:
             raise ProtocolError(
                 "stale_generation", "The workspace changed; request its current graph"
             )
-        if "document" not in params:
-            raise ProtocolError("invalid_request", "document is required (null means call graph)")
-        index = params["document"]
-        qualname = params.get("qualname")
-        if index is None:
-            if qualname is not None:
-                raise ProtocolError("invalid_request", "The call graph takes no qualname")
-        elif type(index) is not int or not isinstance(qualname, str) or not qualname:
-            raise ProtocolError("invalid_request", "Expected document integer and qualname string")
-        key = (index, qualname or "")
+        key = _chart_key(params)
         if key not in self._cache:
             self._cache[key] = self._layout(_dot_source(snapshot.documents, *key))
         return {"generation": snapshot.generation, "layout": self._cache[key]}
+
+
+def _request_id(payload: dict[str, Any]) -> int:
+    candidate = payload.get("id")
+    if type(candidate) is not int or not 0 <= candidate <= 2**53 - 1:
+        raise ProtocolError("invalid_request", "id must be a non-negative safe integer")
+    return candidate
+
+
+def _method_and_params(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    version = payload.get("protocol_version")
+    if type(version) is not int:
+        raise ProtocolError("invalid_request", "protocol_version must be an integer")
+    if version != PROTOCOL_VERSION:
+        raise ProtocolError("unsupported_protocol", "Expected desktop protocol version 1")
+    method, params = payload.get("method"), payload.get("params", {})
+    if not isinstance(method, str) or not isinstance(params, dict):
+        raise ProtocolError("invalid_request", "Expected method string and params object")
+    return method, params
+
+
+def _valid_path(path: Any) -> bool:
+    return isinstance(path, str) and bool(path) and "\0" not in path
+
+
+def _open_paths(params: dict[str, Any]) -> list[Path]:
+    paths = params.get("paths")
+    if not isinstance(paths, list) or not paths or not all(_valid_path(p) for p in paths):
+        raise ProtocolError("invalid_request", "paths must be a non-empty array of paths")
+    return [Path(p) for p in paths]
+
+
+def _chart_key(params: dict[str, Any]) -> tuple[int | None, str]:
+    """The (document index, qualname) of the requested graph; index None is the call graph."""
+    if "document" not in params:
+        raise ProtocolError("invalid_request", "document is required (null means call graph)")
+    index = params["document"]
+    qualname = params.get("qualname")
+    if index is None:
+        if qualname is not None:
+            raise ProtocolError("invalid_request", "The call graph takes no qualname")
+        return None, ""
+    if type(index) is not int or not isinstance(qualname, str) or not qualname:
+        raise ProtocolError("invalid_request", "Expected document integer and qualname string")
+    return index, qualname
 
 
 def _dot_source(documents: Sequence[Document], index: int | None, qualname: str) -> str:

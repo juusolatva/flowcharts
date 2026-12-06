@@ -163,13 +163,7 @@ def _select(
     they are Unicode-equivalent (NFKC), so a name typed as the source spells it finds the
     chart even when the frontend normalized it. Returns ``None`` after reporting unknown ones.
     """
-    available: list[str] = []
-    for _, result in results:
-        available += [chart.qualname for chart in result.document.functions]
-        if result.document.module is not None:
-            available.append(MODULE_QUALNAME)
-        available += [f"{w.qualname} (skipped)" for w in result.warnings if w.qualname]
-    available = list(dict.fromkeys(available))
+    available = _available_names(results)
     known = {_name_key(name.removesuffix(" (skipped)")) for name in available}
     unknown = [name for name in dict.fromkeys(names) if _name_key(name) not in known]
     if unknown:
@@ -178,19 +172,32 @@ def _select(
         report(f"error: unknown function {shown}; available: {listing}")
         return None
     wanted = {_name_key(name) for name in names}
-    selected = []
-    for item, result in results:
-        doc = result.document
-        document = replace(
-            doc,
-            functions=[c for c in doc.functions if _name_key(c.qualname) in wanted],
-            module=doc.module if MODULE_QUALNAME in wanted else None,
-        )
-        warnings = tuple(
-            w for w in result.warnings if w.qualname is None or _name_key(w.qualname) in wanted
-        )
-        selected.append((item, replace(result, document=document, warnings=warnings)))
-    return selected
+    return [(item, _only(result, wanted)) for item, result in results]
+
+
+def _available_names(results: list[tuple[Input, ParseResult]]) -> list[str]:
+    """Every chart name in the run, skipped ones marked, without duplicates."""
+    available: list[str] = []
+    for _, result in results:
+        available += [chart.qualname for chart in result.document.functions]
+        if result.document.module is not None:
+            available.append(MODULE_QUALNAME)
+        available += [f"{w.qualname} (skipped)" for w in result.warnings if w.qualname]
+    return list(dict.fromkeys(available))
+
+
+def _only(result: ParseResult, wanted: set[str]) -> ParseResult:
+    """``result`` with only the charts, and the warnings, whose names are in ``wanted``."""
+    doc = result.document
+    document = replace(
+        doc,
+        functions=[c for c in doc.functions if _name_key(c.qualname) in wanted],
+        module=doc.module if MODULE_QUALNAME in wanted else None,
+    )
+    warnings = tuple(
+        w for w in result.warnings if w.qualname is None or _name_key(w.qualname) in wanted
+    )
+    return replace(result, document=document, warnings=warnings)
 
 
 def _name_key(name: str) -> str:

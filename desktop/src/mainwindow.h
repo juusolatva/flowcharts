@@ -30,6 +30,7 @@ private:
     void engineFailed(qint64 id, const QString &method, const QString &message);
     void restartEngine();
     void acceptResult(qint64 id, const QString &method, const QJsonObject &result);
+    void acceptGraph(const QJsonObject &result);
     void applySnapshot(const QJsonObject &snapshot);
     void showChart(const ChartRef &ref, bool record = true);
     void showFile(FileRef ref);
@@ -55,6 +56,11 @@ private:
         qint64 graph = -1;
         qint64 refresh = -1;
         QString refreshError; // Reported once until a refresh succeeds or another error occurs.
+        // Whether id answers an older request of a tracked method than the latest one.
+        bool stale(qint64 id, const QString &method) const {
+            return (method == "open" && id != open) || (method == "graph" && id != graph) ||
+                   (method == "refresh" && id != refresh);
+        }
     };
     Requests m_requests;
     struct History {

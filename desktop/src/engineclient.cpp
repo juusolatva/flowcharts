@@ -3,6 +3,18 @@
 #include <algorithm>
 
 namespace flowcharts {
+namespace {
+
+// A successful response carries a result object; a failed one an error with code and message.
+bool wellFormed(const QJsonObject &response) {
+    if (response["ok"].toBool())
+        return response["result"].isObject();
+    const auto error = response["error"];
+    return error.isObject() && error.toObject()["code"].isString() &&
+           error.toObject()["message"].isString();
+}
+
+} // namespace
 
 EngineClient::EngineClient(QObject *parent) : QObject(parent) {
     m_deadline.setSingleShot(true);
@@ -135,20 +147,15 @@ void EngineClient::accept(const QJsonObject &response) {
     }
     // The worker answers a frame it could not read with a null ID. Only one request is ever in
     // flight, so that answer belongs to it; it is an ordinary failure, not a broken session.
-    if (const bool unreadable = response["id"].isNull() && response["ok"] == QJsonValue(false);
-        !m_active || (!unreadable && response["id"] != QJsonValue(m_active->id)) ||
-        !response["ok"].isBool()) {
+    if (!answersActive(response) || !response["ok"].isBool()) {
         fail("Unexpected response from the analysis engine");
         return;
     }
-    const bool ok = response["ok"].toBool();
-    if ((ok && !response["result"].isObject()) ||
-        (!ok &&
-         (!response["error"].isObject() || !response["error"].toObject()["code"].isString() ||
-          !response["error"].toObject()["message"].isString()))) {
+    if (!wellFormed(response)) {
         fail("Malformed response from the analysis engine");
         return;
     }
+    const bool ok = response["ok"].toBool();
     const auto completed = *m_active;
     m_active.reset();
     m_deadline.stop();
@@ -160,6 +167,13 @@ void EngineClient::accept(const QJsonObject &response) {
                     error["message"].toString());
     }
     dispatch();
+}
+
+bool EngineClient::answersActive(const QJsonObject &response) const {
+    if (!m_active)
+        return false;
+    const bool unreadable = response["id"].isNull() && response["ok"] == QJsonValue(false);
+    return unreadable || response["id"] == QJsonValue(m_active->id);
 }
 
 void EngineClient::fail(const QString &message) {
