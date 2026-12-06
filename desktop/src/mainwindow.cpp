@@ -109,9 +109,7 @@ void MainWindow::connectEngine() {
 }
 
 void MainWindow::engineFailed(qint64 id, const QString &method, const QString &message) {
-    if ((method == "graph" && id != m_requests.graph) ||
-        (method == "open" && id != m_requests.open) ||
-        (method == "refresh" && id != m_requests.refresh))
+    if (m_requests.stale(id, method))
         return;
     if (method == "refresh") {
         // The poll retries every second; a lasting failure is reported once.
