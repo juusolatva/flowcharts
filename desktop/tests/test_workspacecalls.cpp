@@ -7,20 +7,21 @@ using namespace flowcharts;
 
 namespace {
 
-QJsonObject call(const QString &text, const QString &module = {}, const QString &qualname = {},
+QJsonObject call(const QString &text, const QString &moduleName = {}, const QString &qualname = {},
                  const QString &node = "busy") {
     QJsonObject result{{"node", node}, {"text", text}};
-    result["target"] = qualname.isEmpty()
-                           ? QJsonValue()
-                           : QJsonValue(QJsonObject{{"module", module}, {"qualname", qualname}});
+    result["target"] =
+        qualname.isEmpty()
+            ? QJsonValue()
+            : QJsonValue(QJsonObject{{"module", moduleName}, {"qualname", qualname}});
     return result;
 }
 
-QJsonObject document(const QString &source, const QString &module, const QJsonArray &charts) {
+QJsonObject document(const QString &source, const QString &moduleName, const QJsonArray &charts) {
     return {{"source_text", ""},
             {"document", QJsonObject{{"schema_version", 3},
                                      {"source", source},
-                                     {"module_name", module},
+                                     {"module_name", moduleName},
                                      {"functions", charts}}}};
 }
 
@@ -42,8 +43,7 @@ Workspace detailsWorkspace() {
                              call("g(2)", "a", "g", "go"), call("print()", {}, {}, "start")}}};
     const QJsonArray k{QJsonObject{{"qualname", "k"}}};
     Workspace workspace;
-    QString error;
-    if (!workspace.setSnapshot(
+    if (QString error; !workspace.setSnapshot(
             {{"generation", 1},
              {"entries", QJsonArray{}},
              {"documents", QJsonArray{document("/a.py", "a", {f, QJsonObject{{"qualname", "g"}}}),

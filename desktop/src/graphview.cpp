@@ -10,6 +10,7 @@
 #include <QTextDocument>
 #include <QWheelEvent>
 #include <cmath>
+#include <memory>
 
 namespace flowcharts {
 namespace {
@@ -124,9 +125,9 @@ void GraphView::setGraph(const GraphLayout &graph, const QString &key) {
             scene()->addItem(item);
         }
         for (const auto &node : graph.nodes) {
-            auto *item = new DrawingItem(node.drawing, node.id, node.tooltip);
-            scene()->addItem(item);
-            m_nodes.insert(node.id, item);
+            auto item = std::make_unique<DrawingItem>(node.drawing, node.id, node.tooltip);
+            m_nodes.insert(node.id, item.get());
+            scene()->addItem(item.release()); // the scene owns its items
         }
         scene()->setSceneRect(
             graph.bounds.united(scene()->itemsBoundingRect()).adjusted(-30, -30, 30, 30));

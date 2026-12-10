@@ -58,14 +58,20 @@ void CallsPanel::addGroup(const QString &title, const QVector<FunctionLink> &lin
 }
 
 void CallsPanel::setNode(const NodeDetails &details) {
-    delete m_node;
-    m_node = nullptr;
+    if (m_node) {
+        // Taken out of the tree, the group is ours to delete.
+        std::unique_ptr<QTreeWidgetItem>(
+            m_tree->takeTopLevelItem(m_tree->indexOfTopLevelItem(m_node)));
+        m_node = nullptr;
+    }
     const auto count = details.calls.size() + details.unlinked.size();
     if (count == 0)
         return;
-    m_node = new QTreeWidgetItem({QString("This node calls (%1)").arg(count)});
-    m_node->setFlags(Qt::ItemIsEnabled);
-    m_tree->insertTopLevelItem(0, m_node);
+    auto group =
+        std::make_unique<QTreeWidgetItem>(QStringList{QString("This node calls (%1)").arg(count)});
+    group->setFlags(Qt::ItemIsEnabled);
+    m_node = group.get();
+    m_tree->insertTopLevelItem(0, group.release());
     for (const auto &call : details.calls) {
         const auto text = QStringLiteral(u"→ ") + call.label;
         if (!call.chart) {

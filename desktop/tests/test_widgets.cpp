@@ -125,7 +125,7 @@ private slots:
         details.unlinked = {"print(x)"};
         panel.setNode(details);
         QCOMPARE(tree->topLevelItemCount(), 3);
-        auto *node = tree->topLevelItem(0);
+        const auto *node = tree->topLevelItem(0);
         QCOMPARE(node->text(0), QString("This node calls (3)"));
         QCOMPARE(node->child(0)->text(0), QStringLiteral(u"→ a.<b>g</b>"));
         QCOMPARE(node->child(1)->text(0), QStringLiteral(u"→ b.h"));

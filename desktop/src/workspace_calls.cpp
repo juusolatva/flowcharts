@@ -62,9 +62,9 @@ QString lineLabel(const QJsonValue &location) {
 }
 
 QString targetLabel(const QJsonObject &target) {
-    const auto module = target["module"].toString();
+    const auto moduleName = target["module"].toString();
     const auto qualname = target["qualname"].toString();
-    return module.isEmpty() ? qualname : module + '.' + qualname;
+    return moduleName.isEmpty() ? qualname : moduleName + '.' + qualname;
 }
 
 } // namespace
