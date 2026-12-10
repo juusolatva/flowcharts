@@ -327,13 +327,13 @@ def test_text_outputs_use_lf_line_endings_on_every_platform(tmp_path, monkeypatc
 @pytest.mark.parametrize(
     ("platform", "hint"),
     [
-        ("linux", "(e.g. 'sudo apt install graphviz')"),
-        ("darwin", "(e.g. 'brew install graphviz')"),
-        ("win32", "(from https://graphviz.org/download/, with its bin folder on PATH)"),
+        ("linux", "e.g. 'sudo apt install graphviz'"),
+        ("darwin", "e.g. 'brew install graphviz'"),
+        ("win32", "from https://graphviz.org/download/, with its bin folder on PATH"),
     ],
 )
 def test_missing_graphviz_hint_suits_the_platform(platform, hint):
-    message = graphviz_missing(platform)
-    assert message.startswith("error: Graphviz 'dot' executable not found; install Graphviz ")
-    assert hint in message
-    assert message.endswith(" or use --format json dot mermaid")
+    assert graphviz_missing(platform) == (
+        f"error: Graphviz 'dot' executable not found; install Graphviz ({hint}) "
+        "or use --format json dot mermaid"
+    )
