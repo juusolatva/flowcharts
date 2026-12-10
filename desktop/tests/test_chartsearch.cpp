@@ -137,6 +137,23 @@ private slots:
         QCOMPARE(highlighted(*tree), QString("b.py/f"));
         QVERIFY(charts.isEmpty());
     }
+    void chartsMatchOnTheirOwnNameOrFileKeyOnly() {
+        // "home" matches the file's absolute path, which shows its charts; they do not match.
+        ChartBrowser browser;
+        browser.setWorkspace(browserWorkspace({browserEntry(
+            "pkg/a", "/home/p/pkg/a.py", 0, {QJsonObject{{"qualname", "f"}, {"line", 1}}})}));
+        auto *search = browser.findChild<QLineEdit *>();
+        const auto *tree = browser.findChild<QTreeView *>();
+        QSignalSpy charts(&browser, &ChartBrowser::chartSelected);
+        QTest::keyClicks(search, "home");
+        QCOMPARE(highlighted(*tree), QString());
+        QTest::keyClick(search, Qt::Key_Down);
+        QTest::keyClick(search, Qt::Key_Return);
+        QVERIFY(charts.isEmpty());
+        search->clear();
+        QTest::keyClicks(search, "PKG/A");
+        QCOMPARE(highlighted(*tree), QString("a.py/f"));
+    }
 };
 QTEST_MAIN(ChartSearchTest)
 #include "test_chartsearch.moc"

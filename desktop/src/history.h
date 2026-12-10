@@ -19,6 +19,14 @@ struct History {
     // The entry Back (delta -1) or Forward (+1) shows; out of range when there is none.
     int target(int delta) const { return index + delta + (outside && delta < 0 ? 1 : 0); }
     bool canGo(int delta) const { return target(delta) >= 0 && target(delta) < refs.size(); }
+    // Makes the view outside the history (a chart that returned, or a skipped function fixed)
+    // the entry after refs[index], keeping the entries ahead.
+    void enter(const ChartRef &ref) {
+        if (index + 1 >= refs.size() || !(refs[index + 1] == ref))
+            refs.insert(index + 1, ref);
+        ++index;
+        outside = false;
+    }
     void updateActions() const {
         back->setEnabled(canGo(-1));
         forward->setEnabled(canGo(1));

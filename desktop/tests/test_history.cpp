@@ -52,6 +52,29 @@ private slots:
         QVERIFY(back.isEnabled());
         QVERIFY(!forward.isEnabled());
     }
+    void aViewOutsideTheHistoryBecomesTheEntryAfterItsOwn() {
+        History history;
+        history.refs = {ChartRef(0, "a"), ChartRef(0, "c")};
+        history.index = 0;
+        history.outside = true; // b was removed, and returns
+        history.enter(ChartRef(0, "b"));
+        QCOMPARE(history.refs,
+                 QVector<ChartRef>({ChartRef(0, "a"), ChartRef(0, "b"), ChartRef(0, "c")}));
+        QCOMPARE(history.index, 1);
+        QVERIFY(!history.outside);
+        QVERIFY(history.canGo(1)); // c is still ahead
+        history.index = 0;
+        history.outside = true;
+        history.enter(ChartRef(0, "b")); // already the next entry
+        QCOMPARE(history.refs.size(), 3);
+        QCOMPARE(history.index, 1);
+        history.refs.clear();
+        history.index = -1;
+        history.outside = true;
+        history.enter(ChartRef(0, "a"));
+        QCOMPARE(history.refs, QVector<ChartRef>({ChartRef(0, "a")}));
+        QCOMPARE(history.index, 0);
+    }
 };
 QTEST_MAIN(HistoryTest)
 #include "test_history.moc"

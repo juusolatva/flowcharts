@@ -138,7 +138,9 @@ void MainWindow::restoreView(const QString &previousSource, const QString &previ
         showFile(m_file.value_or(FileRef{source, name}));
         return;
     }
-    showChart(*ref, m_history.refs.isEmpty() || m_file.has_value());
+    if (m_file)
+        m_history.enter(*ref);
+    showChart(*ref, m_history.refs.isEmpty());
     if (m_current.document < 0)
         setWindowTitle("Call graph — Flowcharts");
 }

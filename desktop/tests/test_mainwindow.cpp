@@ -272,6 +272,10 @@ private slots:
         graph->setFocus();
         QTest::keyClick(graph, Qt::Key_Slash);
         QTRY_VERIFY(search->hasFocus());
+        // Layouts that type "/" with Shift (Shift+7 on Nordic keyboards) report Shift with it.
+        source->setFocus();
+        QTest::keyClick(source, Qt::Key_Slash, Qt::ShiftModifier);
+        QTRY_VERIFY(search->hasFocus());
         graph->setFocus();
         QTest::keySequence(graph, QKeySequence::Find);
         QTRY_VERIFY(search->hasFocus());

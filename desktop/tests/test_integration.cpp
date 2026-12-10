@@ -176,7 +176,9 @@ private slots:
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto path = directory.filePath("gone.py");
-        writeSource(path, "def kept():\n    pass\n\ndef going():\n    pass\n");
+        const QString kept = "def kept():\n    pass\n\n";
+        const QString last = "\ndef last():\n    pass\n";
+        writeSource(path, (kept + "def going():\n    pass\n" + last).toUtf8());
         const auto engine = defaultEngine();
         MainWindow window(engine.program, engine.arguments, engine.workingDirectory);
         window.openPaths({path});
@@ -184,28 +186,40 @@ private slots:
         auto *source = window.findChild<SourceView *>();
         auto *browser = window.findChild<ChartBrowser *>();
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "0#going"), 15000);
-        browser->chartSelected(0, "going");
-        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
-        // Back from a file view returns to the chart shown before it.
         QAction *back = nullptr;
+        QAction *forward = nullptr;
         for (auto *action : window.findChildren<QAction *>()) {
             if (action->text() == "Back")
                 back = action;
+            if (action->text() == "Forward")
+                forward = action;
         }
-        QVERIFY(back);
+        QVERIFY(back && forward);
+        browser->chartSelected(0, "going");
+        browser->chartSelected(0, "last");
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "last#start"), 10000);
+        back->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
+        // Back from a file view returns to the chart shown before it.
         browser->fileSelected(path, {});
         QVERIFY(back->isEnabled());
         back->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
-        writeSource(path, "def kept():\n    pass\n");
+        writeSource(path, (kept + last).toUtf8());
         QTRY_COMPARE_WITH_TIMEOUT(graph->message(), QString(ChartGoneMessage), 10000);
-        QCOMPARE(source->toPlainText(), QString("def kept():\n    pass\n"));
-        writeSource(path, "def kept():\n    pass\n\ndef going():\n    return 1\n");
+        QCOMPARE(source->toPlainText(), kept + last);
+        // Back in its place in the history: last is still ahead.
+        writeSource(path, (kept + "def going():\n    return 1\n" + last).toUtf8());
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
+        QVERIFY(forward->isEnabled());
+        forward->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "last#start"), 10000);
+        back->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
         // A skipped function that gets fixed is charted too.
-        writeSource(path, "def kept():\n    pass\n\ndef going():\n    break\n");
+        writeSource(path, (kept + "def going():\n    break\n" + last).toUtf8());
         QTRY_VERIFY_WITH_TIMEOUT(graph->message().contains("skipped"), 10000);
-        writeSource(path, "def kept():\n    pass\n\ndef going():\n    return 2\n");
+        writeSource(path, (kept + "def going():\n    return 2\n" + last).toUtf8());
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
     }
     void callsPanelFollowsTheOpenChart() {

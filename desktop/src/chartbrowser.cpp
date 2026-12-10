@@ -87,18 +87,22 @@ bool ChartBrowser::eventFilter(QObject *watched, QEvent *event) {
 
 namespace {
 
-bool isMatch(const QModelIndex &index) {
-    return index.data(ChartTreeRole::Qualname).isValid() ||
-           !index.data(ChartTreeRole::Skipped).toString().isEmpty();
+// A chart or skipped-function row whose own search text has the query. Rows shown only
+// because their file's path matches (the absolute source) are no match.
+bool isMatch(const QModelIndex &index, const QString &query) {
+    const bool chart = index.data(ChartTreeRole::Qualname).isValid() ||
+                       !index.data(ChartTreeRole::Skipped).toString().isEmpty();
+    return chart &&
+           index.data(ChartTreeRole::Search).toString().contains(query, Qt::CaseInsensitive);
 }
 
 void collectMatches(const QAbstractItemModel &model, const QModelIndex &parent,
-                    QList<QModelIndex> &result) {
+                    const QString &query, QList<QModelIndex> &result) {
     for (int row = 0; row < model.rowCount(parent); ++row) {
         const auto index = model.index(row, 0, parent);
-        if (isMatch(index))
+        if (isMatch(index, query))
             result.append(index);
-        collectMatches(model, index, result);
+        collectMatches(model, index, query, result);
     }
 }
 
@@ -106,7 +110,7 @@ void collectMatches(const QAbstractItemModel &model, const QModelIndex &parent,
 
 QList<QModelIndex> ChartBrowser::matches() const {
     QList<QModelIndex> result;
-    collectMatches(*m_filter, {}, result);
+    collectMatches(*m_filter, {}, m_search->text().trimmed(), result);
     return result;
 }
 
