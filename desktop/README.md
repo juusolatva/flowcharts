@@ -72,6 +72,9 @@ analysis engine, not a requirement to rewrite it now.
 
 - Dockable workspace, calls, source and diagnostics panes.
 - Case-insensitive file/function search (`Ctrl+F`).
+- Files in folders built from their output keys, each named after its source file, with its
+  functions and skipped functions in line order and the module chart last. Folders and files
+  you collapse stay collapsed after a re-parse; a search shows every match.
 - Call graph, per-function charts and module charts.
 - Native vector nodes, edges, labels and cluster boundaries, laid out by Graphviz.
 - Drag empty canvas space to pan, wheel to zoom, or use Fit / `Ctrl+0` and `Ctrl++` / `Ctrl+-`.
@@ -151,6 +154,7 @@ than silently omitted.
 - `drawing.*`, `graphlayout.*`: Graphviz geometry decoding, independent of widgets.
 - `graphview.*`: native scene items and canvas interaction.
 - `sourceview.*`, `chartbrowser.*`: source gutter/highlighting and filtered chart tree.
+- `charttree.*`: folders, files and charts of the chart tree, built from the snapshot entries.
 - `callspanel.*`: the open chart's callers and callees.
 - `mainwindow.*`, `mainwindow_data.cpp`: application shell and workspace/view coordination.
 - `../src/pyflowcharts/desktop/`: temporary Python engine adapter, not analysis-engine changes.

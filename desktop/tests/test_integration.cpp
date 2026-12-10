@@ -1,5 +1,6 @@
 #include "callspanel.h"
 #include "chartbrowser.h"
+#include "charttree.h"
 #include "commandline.h"
 #include "graphview.h"
 #include "mainwindow.h"
@@ -89,7 +90,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "previous#start"), 10000);
         }
         auto file = tree->model()->index(2, 0);
-        QCOMPARE(QDir::fromNativeSeparators(file.data(Qt::ToolTipRole).toString()), path);
+        QCOMPARE(QDir::fromNativeSeparators(file.data(ChartTreeRole::Source).toString()), path);
         auto selected = skipped ? tree->model()->index(1, 0, file) : file;
         QVERIFY(selected.isValid());
         const auto selectedLabel = selected.data().toString();
@@ -265,7 +266,8 @@ private slots:
         // The file view opens the function too.
         // The tree's own spelling of the path, which is native on Windows.
         const auto *tree = browser->findChild<QTreeView *>();
-        browser->fileSelected(tree->model()->index(1, 0).data(Qt::ToolTipRole).toString(), {});
+        browser->fileSelected(tree->model()->index(1, 0).data(ChartTreeRole::Source).toString(),
+                              {});
         QVERIFY(!hasNode(graph, "<module>#start"));
         source->lineClicked(2);
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "first#start"), 10000);
