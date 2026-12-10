@@ -79,16 +79,23 @@ The chart flags of `pyflowcharts explore` set the starting chart options: `--var
 ## Current interactions
 
 - Dockable workspace, calls, source and diagnostics panes.
-- Case-insensitive file/function search (`Ctrl+F`).
+- Case-insensitive file/function search (`Ctrl+F` or `/`): Up and Down move the highlight over
+  the matching charts, Enter opens the highlighted one and Esc ends the search.
 - Files in folders built from their output keys, each named after its source file, with its
   functions and skipped functions in line order and the module chart last. Folders and files
   you collapse stay collapsed after a re-parse; a search shows every match.
-- Call graph, per-function charts and module charts.
+- Call graph, per-function charts and module charts. When a re-parse removes the open chart, a
+  notice takes its place, with Back and Forward leading to its neighbours in the history; the
+  chart is shown again if it comes back, and a skipped function is charted once it is fixed.
 - Native vector nodes, edges, labels and cluster boundaries, laid out by Graphviz.
 - Drag empty canvas space to pan, wheel to zoom, or use Fit / `Ctrl+0` and `Ctrl++` / `Ctrl+-`.
-- Select a flowchart node to highlight its source lines; click a source line to select the
-  smallest covering node in the current chart. A line the chart does not cover opens the
-  smallest function around it, or the module chart for top-level code, and selects its node.
+- Select a flowchart node to highlight its source lines and show its line range in the status
+  bar; the **Calls** pane then lists what the node calls, each linked target leading to its
+  chart. Click a source line to select the smallest covering node in the current chart. A line
+  the chart does not cover opens the smallest function around it, or the module chart for
+  top-level code, and selects its node.
+- Nodes with a linked call have underlined labels. A node's tooltip gives its lines and, when
+  double-click leads somewhere, the chart it opens.
 - Double-click a call-graph node to open its chart. Double-click a flowchart node to open its
   callee when its resolved calls have exactly one distinct target.
 - The **Calls** pane lists the functions that call the open chart (**Called by**) and the

@@ -2,6 +2,7 @@
 
 #include "charttree.h"
 
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QScopedValueRollback>
 #include <QSortFilterProxyModel>
@@ -33,14 +34,15 @@ ChartBrowser::ChartBrowser(QWidget *parent)
     m_tree->setUniformRowHeights(true);
     m_tree->setAccessibleName("Files and charts");
     connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
-        const QPersistentModelIndex current(m_tree->currentIndex());
         const QScopedValueRollback syncing(m_syncing, true);
         m_filter->setFilterFixedString(text.trimmed());
-        // Filtering can choose a neighbouring row; that is not user navigation.
-        if (!current.isValid())
-            m_tree->setCurrentIndex({});
         applyExpansion();
+        // Filtering can choose a neighbouring row; the current row stays the one shown, when
+        // the search lets it be seen.
+        setCurrent(m_filter->mapFromSource(m_shown));
     });
+    m_search->installEventFilter(this);
+    connect(m_search, &QLineEdit::returnPressed, this, &ChartBrowser::openHighlighted);
     connect(m_tree, &QTreeView::collapsed, this,
             [this](const QModelIndex &index) { recordExpansion(index, false); });
     connect(m_tree, &QTreeView::expanded, this,
@@ -49,13 +51,102 @@ ChartBrowser::ChartBrowser(QWidget *parent)
             [this](const QModelIndex &index) {
                 if (m_syncing || !index.isValid())
                     return;
-                if (index.data(ChartTreeRole::Qualname).isValid())
-                    emit chartSelected(index.data(ChartTreeRole::Document).toInt(),
-                                       index.data(ChartTreeRole::Qualname).toString());
-                else if (index.data(ChartTreeRole::Source).isValid())
-                    emit fileSelected(index.data(ChartTreeRole::Source).toString(),
-                                      index.data(ChartTreeRole::Skipped).toString());
+                m_shown = m_filter->mapToSource(index);
+                open(index);
             });
+}
+
+void ChartBrowser::open(const QModelIndex &index) {
+    if (index.data(ChartTreeRole::Qualname).isValid())
+        emit chartSelected(index.data(ChartTreeRole::Document).toInt(),
+                           index.data(ChartTreeRole::Qualname).toString());
+    else if (index.data(ChartTreeRole::Source).isValid())
+        emit fileSelected(index.data(ChartTreeRole::Source).toString(),
+                          index.data(ChartTreeRole::Skipped).toString());
+}
+
+bool ChartBrowser::eventFilter(QObject *watched, QEvent *event) {
+    if (watched != m_search || event->type() != QEvent::KeyPress)
+        return QWidget::eventFilter(watched, event);
+    switch (static_cast<const QKeyEvent *>(event)->key()) {
+    case Qt::Key_Down:
+        moveHighlight(1);
+        return searching();
+    case Qt::Key_Up:
+        moveHighlight(-1);
+        return searching();
+    case Qt::Key_Escape:
+        if (m_search->text().isEmpty())
+            return false; // nothing to end: the key goes on to the window
+        m_search->clear();
+        return true;
+    default:
+        return false;
+    }
+}
+
+namespace {
+
+// A chart or skipped-function row whose own search text has the query. Rows shown only
+// because their file's path matches (the absolute source) are no match.
+bool isMatch(const QModelIndex &index, const QString &query) {
+    const bool chart = index.data(ChartTreeRole::Qualname).isValid() ||
+                       !index.data(ChartTreeRole::Skipped).toString().isEmpty();
+    return chart &&
+           index.data(ChartTreeRole::Search).toString().contains(query, Qt::CaseInsensitive);
+}
+
+void collectMatches(const QAbstractItemModel &model, const QModelIndex &parent,
+                    const QString &query, QList<QModelIndex> &result) {
+    for (int row = 0; row < model.rowCount(parent); ++row) {
+        const auto index = model.index(row, 0, parent);
+        if (isMatch(index, query))
+            result.append(index);
+        collectMatches(model, index, query, result);
+    }
+}
+
+} // namespace
+
+QList<QModelIndex> ChartBrowser::matches() const {
+    QList<QModelIndex> result;
+    collectMatches(*m_filter, {}, m_search->text().trimmed(), result);
+    return result;
+}
+
+QModelIndex ChartBrowser::highlighted() const {
+    return m_tree->selectionModel()->selectedIndexes().value(0);
+}
+
+void ChartBrowser::highlight(const QModelIndex &index) {
+    if (!index.isValid()) {
+        m_tree->clearSelection();
+        return;
+    }
+    m_tree->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect |
+                                                QItemSelectionModel::Rows);
+    if (revealed(index))
+        m_tree->scrollTo(index);
+}
+
+void ChartBrowser::showHighlight() {
+    highlight(searching() ? matches().value(0) : m_tree->currentIndex());
+}
+
+void ChartBrowser::moveHighlight(int delta) {
+    const auto all = matches();
+    if (!searching() || all.isEmpty())
+        return;
+    const auto at = static_cast<int>(all.indexOf(highlighted()));
+    highlight(all[std::clamp(at + delta, 0, static_cast<int>(all.size()) - 1)]);
+}
+
+void ChartBrowser::openHighlighted() {
+    const QPersistentModelIndex index(highlighted());
+    if (!searching() || !index.isValid())
+        return;
+    open(index);
+    m_search->clear();
 }
 
 bool ChartBrowser::searching() const {
@@ -107,8 +198,7 @@ void ChartBrowser::setCurrent(const QModelIndex &index) {
     m_tree->setAutoScroll(false);
     m_tree->setCurrentIndex(index);
     m_tree->setAutoScroll(true);
-    if (index.isValid() && revealed(index))
-        m_tree->scrollTo(index);
+    showHighlight();
 }
 
 namespace {
@@ -148,9 +238,11 @@ void ChartBrowser::selectChart(const ChartRef &ref) {
                item->data(ChartTreeRole::Qualname).toString() == ref.qualname;
     };
     if (const auto found = std::find_if(all.cbegin(), all.cend(), isChart); found != all.cend()) {
-        setCurrent(m_filter->mapFromSource((*found)->index()));
+        m_shown = (*found)->index();
+        setCurrent(m_filter->mapFromSource(m_shown));
         return;
     }
+    m_shown = QPersistentModelIndex();
     const QScopedValueRollback syncing(m_syncing, true);
     m_tree->clearSelection();
 }
@@ -164,6 +256,7 @@ void ChartBrowser::selectFile(const FileRef &ref) {
     };
     const auto found = std::find_if(all.cbegin(), all.cend(), isFile);
     if (found == all.cend()) {
+        m_shown = QPersistentModelIndex();
         setCurrent({});
         return;
     }
@@ -173,7 +266,8 @@ void ChartBrowser::selectFile(const FileRef &ref) {
         if (file->child(row)->data(ChartTreeRole::Skipped).toString() == ref.qualname)
             selected = file->child(row);
     }
-    setCurrent(m_filter->mapFromSource((selected ? selected : file)->index()));
+    m_shown = (selected ? selected : file)->index();
+    setCurrent(m_filter->mapFromSource(m_shown));
 }
 
 void ChartBrowser::focusSearch() {

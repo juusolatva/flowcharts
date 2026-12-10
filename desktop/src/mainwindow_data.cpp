@@ -28,6 +28,7 @@ void MainWindow::openPaths(const QStringList &paths) {
     m_graph->clearGraph("Analysing source files…");
     m_history.refs.clear();
     m_history.index = -1;
+    m_history.outside = false;
     m_hasChart = false;
     m_pendingLine = 0;
     m_file.reset();
@@ -73,10 +74,25 @@ void MainWindow::acceptGraph(const QJsonObject &result) {
         reportError(error);
         return;
     }
+    for (auto &node : graph.nodes)
+        node.tooltip = m_workspace.nodeTooltip(m_current, node.id);
+    markCalls(graph, m_workspace.nodesWithCalls(m_current));
     m_graph->setGraph(graph, m_workspace.key(m_current));
     if (m_pendingLine > 0)
         m_graph->selectNode(m_workspace.nodeForLine(m_current, std::exchange(m_pendingLine, 0)));
 }
+
+namespace {
+
+// The chart of a file by name; an empty source stands for the call graph.
+std::optional<ChartRef> findView(const Workspace &workspace, const QString &source,
+                                 const QString &qualname) {
+    if (source.isEmpty())
+        return ChartRef{};
+    return workspace.findChart(source, qualname);
+}
+
+} // namespace
 
 void MainWindow::applySnapshot(const QJsonObject &snapshot) {
     const auto previousSource = m_workspace.sourcePath(m_current.document);
@@ -93,13 +109,16 @@ void MainWindow::applySnapshot(const QJsonObject &snapshot) {
     const auto diagnostics = m_workspace.diagnostics();
     m_diagnostics->setPlainText(diagnostics.join('\n'));
     m_diagnosticsDock->setVisible(!diagnostics.isEmpty());
+    remapHistory(history);
+    restoreView(previousSource, previousName);
+}
+
+void MainWindow::remapHistory(const QVector<QPair<QString, QString>> &history) {
     const int oldIndex = m_history.index;
     m_history.refs.clear();
     m_history.index = -1;
     for (int i = 0; i < history.size(); ++i) {
-        const auto ref = history[i].first.isEmpty()
-                             ? std::optional<ChartRef>{ChartRef{}}
-                             : m_workspace.findChart(history[i].first, history[i].second);
+        const auto ref = findView(m_workspace, history[i].first, history[i].second);
         if (!ref)
             continue;
         m_history.refs.append(*ref);
@@ -107,14 +126,21 @@ void MainWindow::applySnapshot(const QJsonObject &snapshot) {
             m_history.index = m_history.refs.size() - 1;
     }
     m_history.updateActions();
-    if (m_file) {
-        showFile(*m_file);
+}
+
+void MainWindow::restoreView(const QString &previousSource, const QString &previousName) {
+    // A chart that was gone or skipped is shown again once it can be drawn; one that left
+    // shows a notice in its place.
+    const auto source = m_file ? m_file->source : previousSource;
+    const auto name = m_file ? m_file->qualname : previousName;
+    const auto ref = findView(m_workspace, source, name);
+    if (!ref) {
+        showFile(m_file.value_or(FileRef{source, name}));
         return;
     }
-    const auto ref = previousSource.isEmpty() ? std::optional<ChartRef>{ChartRef{}}
-                                              : m_workspace.findChart(previousSource, previousName);
-    const auto fallback = m_history.index >= 0 ? m_history.refs[m_history.index] : ChartRef{};
-    showChart(ref.value_or(fallback), m_history.refs.isEmpty());
+    if (m_file)
+        m_history.enter(*ref);
+    showChart(*ref, m_history.refs.isEmpty());
     if (m_current.document < 0)
         setWindowTitle("Call graph — Flowcharts");
 }
@@ -130,6 +156,7 @@ void MainWindow::showChart(const ChartRef &ref, bool record) {
     m_file.reset();
     m_hasChart = true;
     m_browser->selectChart(ref);
+    m_history.outside = false;
     if (record && (m_history.index < 0 || !(m_history.refs[m_history.index] == ref))) {
         m_history.refs.resize(m_history.index + 1);
         m_history.refs.append(ref);
@@ -163,6 +190,8 @@ void MainWindow::showFile(FileRef ref) {
     m_hasChart = false;
     m_pendingLine = 0;
     m_requests.graph = -1;
+    m_history.outside = true;
+    m_history.updateActions();
     const auto view = m_workspace.fileView(ref).value_or(
         FileView{-1, "Source file is no longer in the workspace", 0});
     m_browser->selectFile(ref);
@@ -180,19 +209,16 @@ void MainWindow::selectNode(const QString &id) {
         return;
     const auto location = m_workspace.node(m_current, id)["location"].toObject();
     m_source->highlightLines(location["line"].toInt(), location["end_line"].toInt());
+    const auto details = m_workspace.nodeDetails(m_current, id);
+    if (m_current.document >= 0)
+        m_calls->setNode(details);
     if (id.isEmpty()) {
         m_selection->clear();
         return;
     }
-    QStringList calls;
-    for (const auto &value : m_workspace.chart(m_current)["calls"].toArray()) {
-        const auto call = value.toObject();
-        if (call["node"].toString() == id)
-            calls.append(call["text"].toString());
-    }
     QString text = m_workspace.nodeTitle(m_current, id);
-    if (!calls.isEmpty())
-        text += " · Calls: " + calls.join(", ");
+    if (!details.lines.isEmpty())
+        text += " · " + details.lines;
     if (m_workspace.target(m_current, id))
         text += " · Double-click to open";
     m_selection->setText(text);
@@ -237,7 +263,7 @@ void MainWindow::openLine(int line) {
 }
 
 void MainWindow::navigate(int delta) {
-    const int next = m_history.index + delta;
+    const int next = m_history.target(delta);
     if (next < 0 || next >= m_history.refs.size())
         return;
     m_history.index = next;

@@ -2,6 +2,7 @@
 
 #include "chartsettings.h"
 #include "engineclient.h"
+#include "history.h"
 #include "workspace.h"
 
 #include <QMainWindow>
@@ -45,6 +46,9 @@ private:
     void acceptResult(qint64 id, const QString &method, const QJsonObject &result);
     void acceptGraph(const QJsonObject &result);
     void applySnapshot(const QJsonObject &snapshot);
+    void remapHistory(const QVector<QPair<QString, QString>> &history);
+    // Shows the chart or file shown before a new snapshot, or a notice where it was.
+    void restoreView(const QString &previousSource, const QString &previousName);
     void showChart(const ChartRef &ref, bool record = true);
     void showFile(FileRef ref);
     void selectNode(const QString &id);
@@ -96,16 +100,6 @@ private:
         }
     };
     Requests m_requests;
-    struct History {
-        QVector<ChartRef> refs;
-        int index = -1;
-        QAction *back = nullptr;
-        QAction *forward = nullptr;
-        void updateActions() const {
-            back->setEnabled(index > 0);
-            forward->setEnabled(index + 1 < refs.size());
-        }
-    };
     History m_history;
     ChartBrowser *m_browser;
     CallsPanel *m_calls;

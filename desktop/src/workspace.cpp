@@ -1,5 +1,6 @@
 #include "workspace.h"
 
+#include <algorithm>
 #include <limits>
 
 namespace flowcharts {
@@ -61,6 +62,22 @@ void setSkipped(const QJsonArray &skipped, const QString &qualname, FileView &vi
     }
 }
 
+bool hasChart(const QJsonObject &entry, const QString &qualname) {
+    if (qualname == "<module>")
+        return entry["has_module"].toBool();
+    const auto functions = entry["functions"].toArray();
+    return std::any_of(functions.begin(), functions.end(), [&qualname](const QJsonValue &value) {
+        return value.toObject()["qualname"].toString() == qualname;
+    });
+}
+
+// A chart's view in a file without a read error: skipped, gone, or nothing to say.
+void setChartState(const QJsonObject &entry, const QString &qualname, FileView &view) {
+    setSkipped(entry["skipped"].toArray(), qualname, view);
+    if (view.message.isEmpty() && !hasChart(entry, qualname))
+        view.message = ChartGoneMessage;
+}
+
 } // namespace
 
 std::optional<FileView> Workspace::fileView(const FileRef &ref) const {
@@ -73,10 +90,12 @@ std::optional<FileView> Workspace::fileView(const FileRef &ref) const {
             result.document = entry["doc"].toInt();
         result.message = entry["error"].toString();
         if (result.message.isEmpty() && !ref.qualname.isEmpty())
-            setSkipped(entry["skipped"].toArray(), ref.qualname, result);
+            setChartState(entry, ref.qualname, result);
         return result;
     }
-    return std::nullopt;
+    if (ref.qualname.isEmpty())
+        return std::nullopt;
+    return FileView{-1, ChartGoneMessage, 0};
 }
 
 QString Workspace::key(const ChartRef &ref) const {
@@ -181,46 +200,6 @@ std::optional<ChartRef> Workspace::findChart(const QString &source, const QStrin
             return ref;
     }
     return std::nullopt;
-}
-
-std::optional<ChartRef> Workspace::callGraphTarget(const QString &id) const {
-    // Call-graph node IDs are "{document index}#{qualname}".
-    const int separator = id.indexOf('#');
-    if (separator <= 0)
-        return std::nullopt;
-    bool ok = false;
-    const int index = id.left(separator).toInt(&ok);
-    if (ChartRef result{index, id.mid(separator + 1)}; ok && index >= 0 && !chart(result).isEmpty())
-        return result;
-    return std::nullopt;
-}
-
-bool Workspace::addCallTarget(const QJsonObject &target, std::optional<ChartRef> &result) const {
-    const auto docs = m_snapshot["documents"].toArray();
-    for (int i = 0; i < docs.size(); ++i) {
-        const auto doc = document(i)["document"].toObject();
-        ChartRef candidate{i, target["qualname"].toString()};
-        if (doc["module_name"] != target["module"] || chart(candidate).isEmpty())
-            continue;
-        if (result && !(*result == candidate))
-            return false;
-        result = candidate;
-    }
-    return true;
-}
-
-std::optional<ChartRef> Workspace::target(const ChartRef &ref, const QString &id) const {
-    if (ref.document < 0)
-        return callGraphTarget(id);
-    std::optional<ChartRef> result;
-    for (const auto &value : chart(ref)["calls"].toArray()) {
-        const auto call = value.toObject();
-        if (call["node"].toString() != id || !call["target"].isObject())
-            continue;
-        if (!addCallTarget(call["target"].toObject(), result))
-            return std::nullopt;
-    }
-    return result;
 }
 
 QStringList Workspace::diagnostics() const {

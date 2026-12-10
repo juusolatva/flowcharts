@@ -7,8 +7,10 @@
 #include <QPainter>
 #include <QSignalBlocker>
 #include <QStyleOptionGraphicsItem>
+#include <QTextDocument>
 #include <QWheelEvent>
 #include <cmath>
+#include <memory>
 
 namespace flowcharts {
 namespace {
@@ -24,12 +26,16 @@ QColor themed(QColor color, const QPalette &palette) {
 
 class DrawingItem : public QGraphicsItem {
 public:
-    explicit DrawingItem(const Drawing &drawing, const QString &id = {}) : m_drawing(drawing) {
+    explicit DrawingItem(const Drawing &drawing, const QString &id = {},
+                         const QString &tooltip = {})
+        : m_drawing(drawing) {
         setData(0, id);
         if (!id.isEmpty()) {
             setFlag(ItemIsSelectable);
             setCursor(Qt::PointingHandCursor);
-            setToolTip(id);
+            // Escaped: labels come from source code and must never be read as markup.
+            if (!tooltip.isEmpty())
+                setToolTip(Qt::convertFromPlainText(tooltip));
         } else {
             setAcceptedMouseButtons(Qt::NoButton);
         }
@@ -119,9 +125,9 @@ void GraphView::setGraph(const GraphLayout &graph, const QString &key) {
             scene()->addItem(item);
         }
         for (const auto &node : graph.nodes) {
-            auto *item = new DrawingItem(node.drawing, node.id);
-            scene()->addItem(item);
-            m_nodes.insert(node.id, item);
+            auto item = std::make_unique<DrawingItem>(node.drawing, node.id, node.tooltip);
+            m_nodes.insert(node.id, item.get());
+            scene()->addItem(item.release()); // the scene owns its items
         }
         scene()->setSceneRect(
             graph.bounds.united(scene()->itemsBoundingRect()).adjusted(-30, -30, 30, 30));
