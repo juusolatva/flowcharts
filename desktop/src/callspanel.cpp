@@ -60,7 +60,7 @@ void CallsPanel::addGroup(const QString &title, const QVector<FunctionLink> &lin
 void CallsPanel::setNode(const NodeDetails &details) {
     if (m_node) {
         // Taken out of the tree, the group is ours to delete.
-        std::unique_ptr<QTreeWidgetItem>(
+        const std::unique_ptr<QTreeWidgetItem> removed(
             m_tree->takeTopLevelItem(m_tree->indexOfTopLevelItem(m_node)));
         m_node = nullptr;
     }
