@@ -26,6 +26,7 @@ void MainWindow::openPaths(const QStringList &paths) {
     m_source->clear();
     m_diagnostics->clear();
     m_graph->clearGraph("Analysing source files…");
+    m_graph->forgetView(); // a new workspace starts with fitted charts
     m_history.refs.clear();
     m_history.index = -1;
     m_history.outside = false;

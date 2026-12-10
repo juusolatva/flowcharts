@@ -14,7 +14,9 @@ class GraphView : public QGraphicsView {
 public:
     explicit GraphView(QWidget *parent = nullptr);
     void setGraph(const GraphLayout &graph, const QString &key);
+    // Shows a message instead of a chart. The chart's view comes back if it is drawn next.
     void clearGraph(const QString &message = {});
+    void forgetView() { m_parked.reset(); }
     QString message() const { return m_message; }
     void selectNode(const QString &id);
     QString selectedNode() const;

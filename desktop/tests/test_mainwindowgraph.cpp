@@ -44,6 +44,19 @@ private slots:
         QTRY_VERIFY(hasNode(*graph, "callgraph"));
         QVERIFY(graph->message() != LayingOut);
     }
+    void openingOtherPathsFitsTheirCallGraph() {
+        // Only a chart that returns in the same workspace keeps its view.
+        MainWindow window(fakeEngine(), {"--graph-layout"});
+        window.show();
+        auto *graph = window.findChild<GraphView *>();
+        window.openPaths({"/project"});
+        QTRY_VERIFY(hasNode(*graph, "callgraph"));
+        const auto fitted = graph->transform();
+        graph->zoom(1.7);
+        window.openPaths({"/other"});
+        QTRY_VERIFY(hasNode(*graph, "callgraph"));
+        QCOMPARE(graph->transform(), fitted);
+    }
     void graphsOfAnotherGenerationAreDropped() {
         MainWindow window(fakeEngine(), {"--graph-layout", "--graph-generation=99"});
         window.show();
