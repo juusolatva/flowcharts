@@ -37,6 +37,7 @@ private:
     void askMaxLabel();
     // Analyses the open paths again with the current settings, keeping the view.
     void reopen();
+    void openFailed();
     void connectViews();
     void connectEngine();
     void engineFailed(qint64 id, const QString &method, const QString &message);
@@ -63,13 +64,16 @@ private:
     QStringList m_paths;
     // The settings sent with "open", and the View menu actions that show them.
     struct ChartOptions {
-        ChartSettings settings;
+        ChartSettings settings; // as last requested
+        ChartSettings applied;  // of the snapshot on screen
         QAction *variables = nullptr;
         QAction *parameters = nullptr;
         QAction *returns = nullptr;
         QAction *module = nullptr;
         QAction *maxLabel = nullptr;
         void syncActions() const;
+        // Goes back to the settings on screen; false if they are the ones requested.
+        bool restoreApplied();
     };
     ChartOptions m_chartOptions;
     Workspace m_workspace;

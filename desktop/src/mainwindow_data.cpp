@@ -53,6 +53,7 @@ void MainWindow::acceptResult(qint64 id, const QString &method, const QJsonObjec
     if (m_requests.stale(id, method))
         return;
     if (method == "open") {
+        m_chartOptions.applied = m_chartOptions.settings; // stale opens were ignored above
         applySnapshot(result["snapshot"].toObject());
     } else if (method == "refresh") {
         m_requests.refreshError.clear();

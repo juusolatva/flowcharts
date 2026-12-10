@@ -15,6 +15,8 @@
 #include <QStatusBar>
 #include <QToolBar>
 
+#include <limits>
+
 namespace flowcharts {
 
 MainWindow::MainWindow(const QString &engine, const QStringList &arguments,
@@ -128,6 +130,15 @@ void MainWindow::engineFailed(qint64 id, const QString &method, const QString &m
     if (method == "graph" || method == "open")
         m_graph->clearGraph(message);
     reportError(message);
+    if (method == "open")
+        openFailed();
+}
+
+void MainWindow::openFailed() {
+    // A failed re-analysis. An earlier one, answered after it was superseded, may have changed
+    // the engine's workspace: ask once more for the settings of the charts shown.
+    if (m_workspace.generation() > 0 && m_chartOptions.restoreApplied())
+        reopen();
 }
 
 void MainWindow::buildActions() {
@@ -220,11 +231,20 @@ void MainWindow::ChartOptions::syncActions() const {
     maxLabel->setText(QString("Max &label length (%1)…").arg(settings.maxLabel));
 }
 
+bool MainWindow::ChartOptions::restoreApplied() {
+    if (settings == applied)
+        return false;
+    settings = applied;
+    syncActions();
+    return true;
+}
+
 void MainWindow::askMaxLabel() {
     bool ok = false;
-    const int length = QInputDialog::getInt(this, "Max label length",
-                                            "Truncate node labels to this many characters:",
-                                            m_chartOptions.settings.maxLabel, 1, 100000, 1, &ok);
+    const int length = QInputDialog::getInt(
+        this, "Max label length",
+        "Truncate node labels to this many characters:", m_chartOptions.settings.maxLabel, 1,
+        std::numeric_limits<int>::max(), 1, &ok);
     if (!ok || length == m_chartOptions.settings.maxLabel)
         return;
     m_chartOptions.settings.maxLabel = length;
