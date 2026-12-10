@@ -1,6 +1,7 @@
 #include "commandline.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QStandardPaths>
 
 namespace flowcharts {
@@ -49,25 +50,40 @@ ChartSettings chartSettings(const QCommandLineParser &parser, QString &error) {
     return settings;
 }
 
+// A release package's frozen engine: engine/flowcharts-engine(.exe) beside the executable.
+QString bundledEngine(const QString &applicationDirectory) {
+    if (applicationDirectory.isEmpty())
+        return {};
+    return QStandardPaths::findExecutable("flowcharts-engine",
+                                          {QDir(applicationDirectory).filePath("engine")});
+}
+
+// Development builds use this checkout. Nothing in the launch directory may take part: `uv` is
+// looked up on PATH only and left empty when missing (on Windows, a bare program name can also
+// be found in the current directory), the worker runs in the checkout, and -P keeps the current
+// directory out of Python's module search. Source paths are made absolute by the GUI.
+void developmentEngine(const QString &projectDirectory, LaunchOptions &options) {
+    options.program = QStandardPaths::findExecutable("uv");
+    options.arguments = {"run", "--project", QDir::toNativeSeparators(projectDirectory),
+                         "--no-sync"};
+    options.arguments << "python" << "-P" << "-u" << "-m" << "pyflowcharts.desktop";
+    options.workingDirectory = projectDirectory;
+}
+
 } // namespace
 
-LaunchOptions launchOptions(const QCommandLineParser &parser, const QString &projectDirectory) {
+LaunchOptions launchOptions(const QCommandLineParser &parser, const QString &projectDirectory,
+                            const QString &applicationDirectory) {
     LaunchOptions options;
     options.paths = parser.positionalArguments();
     options.settings = chartSettings(parser, options.error);
     if (parser.isSet("engine")) {
         options.program = parser.value("engine");
+    } else if (const auto bundled = bundledEngine(applicationDirectory); !bundled.isEmpty()) {
+        options.program = bundled;
+        options.workingDirectory = QFileInfo(bundled).absolutePath();
     } else {
-        // Development builds use this checkout. A release bundle will supply its own engine.
-        // Nothing in the launch directory may take part: `uv` is looked up on PATH only and
-        // left empty when missing (on Windows, a bare program name can also be found in the
-        // current directory), the worker runs in the checkout, and -P keeps the current
-        // directory out of Python's module search. Source paths are made absolute by the GUI.
-        options.program = QStandardPaths::findExecutable("uv");
-        options.arguments = {"run", "--project", QDir::toNativeSeparators(projectDirectory),
-                             "--no-sync"};
-        options.arguments << "python" << "-P" << "-u" << "-m" << "pyflowcharts.desktop";
-        options.workingDirectory = projectDirectory;
+        developmentEngine(projectDirectory, options);
     }
     options.arguments.append(parser.values("engine-argument"));
     return options;

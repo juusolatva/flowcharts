@@ -47,7 +47,8 @@ int main(int argc, char **argv) {
     QCommandLineParser parser;
     flowcharts::configureCommandLine(parser);
     parser.process(app);
-    const auto options = flowcharts::launchOptions(parser, FLOWCHARTS_PROJECT_DIR);
+    const auto options = flowcharts::launchOptions(parser, FLOWCHARTS_PROJECT_DIR,
+                                                   QCoreApplication::applicationDirPath());
     if (!options.error.isEmpty()) {
         reportLaunchError(options.error);
         return 1;

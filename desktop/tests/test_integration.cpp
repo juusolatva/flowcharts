@@ -36,12 +36,21 @@ static void writeSource(const QString &path, const QByteArray &text) {
     QCOMPARE(file.write(text), text.size());
 }
 
-// The launcher's own default: the real Python worker from this checkout.
+// The launcher's own default: the real Python worker from this checkout, or the frozen engine
+// of a release package when FLOWCHARTS_TEST_APP_DIR names the directory of its executable.
 static LaunchOptions defaultEngine() {
     QCommandLineParser parser;
     configureCommandLine(parser);
     parser.process(QStringList{"flowcharts-desktop"});
-    return launchOptions(parser, FLOWCHARTS_PROJECT_DIR);
+    const auto package = qEnvironmentVariable("FLOWCHARTS_TEST_APP_DIR");
+    auto options = launchOptions(parser, FLOWCHARTS_PROJECT_DIR, package);
+    if (!package.isEmpty() && !options.program.startsWith(QDir(package).absolutePath()))
+        qFatal("No packaged engine in FLOWCHARTS_TEST_APP_DIR=%s", qPrintable(package));
+    return options;
+}
+
+static bool realEngineAvailable() {
+    return !defaultEngine().program.isEmpty();
 }
 
 // Restores the current directory when a test that changes it returns or fails.
@@ -67,9 +76,8 @@ private slots:
     void fileViewSurvivesRefresh() {
         QFETCH(bool, skipped);
         QFETCH(bool, previousChart);
-        const auto uv = QStandardPaths::findExecutable("uv");
-        if (uv.isEmpty())
-            QSKIP("uv is needed for the real Python worker integration test");
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         writeSource(directory.filePath("previous.py"), "def previous():\n    pass\n");
@@ -117,9 +125,8 @@ private slots:
     }
     void historyDropsDeletedCharts() {
         QFETCH(bool, currentDeleted);
-        const auto uv = QStandardPaths::findExecutable("uv");
-        if (uv.isEmpty())
-            QSKIP("uv is needed for the real Python worker integration test");
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto path = directory.filePath("history.py");
@@ -171,8 +178,8 @@ private slots:
         QVERIFY(!forward->isEnabled());
     }
     void removedChartsShowANoticeUntilTheyReturn() {
-        if (QStandardPaths::findExecutable("uv").isEmpty())
-            QSKIP("uv is needed for the real Python worker integration test");
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto path = directory.filePath("gone.py");
@@ -226,8 +233,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
     }
     void callsPanelFollowsTheOpenChart() {
-        if (QStandardPaths::findExecutable("uv").isEmpty())
-            QSKIP("uv is needed for the real Python worker integration test");
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         writeSource(directory.filePath("app.py"),
@@ -289,8 +296,8 @@ private slots:
         QVERIFY(!tree->isVisible());
     }
     void sourceLinesOutsideTheChartOpenTheirFunction() {
-        if (QStandardPaths::findExecutable("uv").isEmpty())
-            QSKIP("uv is needed for the real Python worker integration test");
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto path = directory.filePath("lines.py");
@@ -373,8 +380,8 @@ private slots:
         QVERIFY(graph->selectedNode().isEmpty());
     }
     void chartOptionsReanalyseAndKeepTheOpenChart() {
-        if (QStandardPaths::findExecutable("uv").isEmpty())
-            QSKIP("uv is needed for the real Python worker integration test");
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         writeSource(directory.filePath("opts.py"),
@@ -413,8 +420,8 @@ private slots:
         QCOMPARE(tree->currentIndex().data().toString(), QString("caller"));
     }
     void defaultWorkerIgnoresLaunchDirectory() {
-        if (QStandardPaths::findExecutable("uv").isEmpty())
-            QSKIP("uv is needed for the real Python worker integration test");
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         // A checkout that ships its own `pyflowcharts` package, as an untrusted one could.
@@ -436,9 +443,8 @@ private slots:
         QVERIFY(!QFile::exists(marker));
     }
     void realWorkerRendersNavigatesAndReloads() {
-        const auto uv = QStandardPaths::findExecutable("uv");
-        if (uv.isEmpty())
-            QSKIP("uv is needed for the real Python worker integration test");
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto path = directory.filePath(QString::fromUtf8("café.py"));

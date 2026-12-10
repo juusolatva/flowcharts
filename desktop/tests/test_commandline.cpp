@@ -39,6 +39,34 @@ private slots:
         qputenv("PATH", path);
         QVERIFY(options.program.isEmpty());
     }
+    void bundledEngineNextToTheExecutableIsPreferred() {
+        QTemporaryDir app;
+        QVERIFY(app.isValid());
+        QVERIFY(QDir(app.path()).mkdir("engine"));
+#ifdef Q_OS_WIN
+        const auto engine = app.filePath("engine/flowcharts-engine.exe");
+#else
+        const auto engine = app.filePath("engine/flowcharts-engine");
+#endif
+        QCommandLineParser parser;
+        configureCommandLine(parser);
+        QVERIFY(parser.parse({"app", "--engine-argument=extra", "src"}));
+        // Without the engine, the development launcher runs this checkout's worker.
+        QCOMPARE(launchOptions(parser, "/project", app.path()).workingDirectory,
+                 QString("/project"));
+        QFile file(engine);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+        const auto options = launchOptions(parser, "/project", app.path());
+        QCOMPARE(QFileInfo(options.program), QFileInfo(engine));
+        QCOMPARE(options.arguments, QStringList({"extra"}));
+        QCOMPARE(QFileInfo(options.workingDirectory), QFileInfo(app.filePath("engine")));
+        QCOMPARE(options.paths, QStringList({"src"}));
+        // --engine still replaces it.
+        QVERIFY(parser.parse({"app", "--engine", "custom engine"}));
+        QCOMPARE(launchOptions(parser, "/project", app.path()).program, QString("custom engine"));
+    }
     void replacementEngineAndRepeatedArguments() {
         QCommandLineParser parser;
         configureCommandLine(parser);
