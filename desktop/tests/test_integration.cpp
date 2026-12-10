@@ -151,8 +151,11 @@ private slots:
         writeSource(path, "# edited\ndef first():\n    pass\n\ndef last():\n    pass\n");
         QTRY_VERIFY_WITH_TIMEOUT(source->toPlainText().contains("# edited"), 10000);
         if (currentDeleted) {
-            QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "first#start"), 10000);
+            // A notice stands where the chart was: Back and Forward lead to its neighbours.
+            QTRY_COMPARE_WITH_TIMEOUT(graph->message(), QString(ChartGoneMessage), 10000);
             QVERIFY(forward->isEnabled());
+            back->trigger();
+            QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "first#start"), 10000);
             forward->trigger();
         }
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "last#start"), 10000);
@@ -166,6 +169,33 @@ private slots:
         forward->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "last#start"), 10000);
         QVERIFY(!forward->isEnabled());
+    }
+    void removedChartsShowANoticeUntilTheyReturn() {
+        if (QStandardPaths::findExecutable("uv").isEmpty())
+            QSKIP("uv is needed for the real Python worker integration test");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("gone.py");
+        writeSource(path, "def kept():\n    pass\n\ndef going():\n    pass\n");
+        const auto engine = defaultEngine();
+        MainWindow window(engine.program, engine.arguments, engine.workingDirectory);
+        window.openPaths({path});
+        auto *graph = window.findChild<GraphView *>();
+        auto *source = window.findChild<SourceView *>();
+        auto *browser = window.findChild<ChartBrowser *>();
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "0#going"), 15000);
+        browser->chartSelected(0, "going");
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
+        writeSource(path, "def kept():\n    pass\n");
+        QTRY_COMPARE_WITH_TIMEOUT(graph->message(), QString(ChartGoneMessage), 10000);
+        QCOMPARE(source->toPlainText(), QString("def kept():\n    pass\n"));
+        writeSource(path, "def kept():\n    pass\n\ndef going():\n    return 1\n");
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
+        // A skipped function that gets fixed is charted too.
+        writeSource(path, "def kept():\n    pass\n\ndef going():\n    break\n");
+        QTRY_VERIFY_WITH_TIMEOUT(graph->message().contains("skipped"), 10000);
+        writeSource(path, "def kept():\n    pass\n\ndef going():\n    return 2\n");
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
     }
     void callsPanelFollowsTheOpenChart() {
         if (QStandardPaths::findExecutable("uv").isEmpty())

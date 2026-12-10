@@ -45,6 +45,9 @@ private:
     void acceptResult(qint64 id, const QString &method, const QJsonObject &result);
     void acceptGraph(const QJsonObject &result);
     void applySnapshot(const QJsonObject &snapshot);
+    void remapHistory(const QVector<QPair<QString, QString>> &history);
+    // Shows the chart or file shown before a new snapshot, or a notice where it was.
+    void restoreView(const QString &previousSource, const QString &previousName);
     void showChart(const ChartRef &ref, bool record = true);
     void showFile(FileRef ref);
     void selectNode(const QString &id);
@@ -99,11 +102,15 @@ private:
     struct History {
         QVector<ChartRef> refs;
         int index = -1;
+        // The view shown is no entry (a file, or a notice where a chart was): it stands just
+        // after refs[index], so Back returns to that entry.
+        bool outside = false;
         QAction *back = nullptr;
         QAction *forward = nullptr;
+        int target(int delta) const { return index + delta + (outside && delta < 0 ? 1 : 0); }
         void updateActions() const {
-            back->setEnabled(index > 0);
-            forward->setEnabled(index + 1 < refs.size());
+            back->setEnabled(target(-1) >= 0);
+            forward->setEnabled(target(1) < refs.size());
         }
     };
     History m_history;

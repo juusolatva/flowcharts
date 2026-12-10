@@ -170,8 +170,32 @@ private slots:
         QVERIFY(model.setSnapshot(snapshot, error));
         const auto fixed = model.fileView({"/a.py", "bad"});
         QVERIFY(fixed.has_value());
-        QVERIFY(fixed->message.isEmpty());
+        QCOMPARE(fixed->message, QString(ChartGoneMessage)); // neither skipped nor a chart
+        QCOMPARE(fixed->document, 0);
         QCOMPARE(fixed->line, 0);
+    }
+    void fileViewsOfChartsTellWhetherTheyStillExist() {
+        auto snapshot = fixture();
+        snapshot["entries"] =
+            QJsonArray{QJsonObject{{"source", "/a.py"},
+                                   {"doc", 0},
+                                   {"functions", QJsonArray{QJsonObject{{"qualname", "f"}}}}}};
+        Workspace model;
+        QString error;
+        QVERIFY(model.setSnapshot(snapshot, error));
+        QVERIFY(model.fileView({"/a.py", "f"})->message.isEmpty());
+        QCOMPARE(model.fileView({"/a.py", "<module>"})->message, QString(ChartGoneMessage));
+        snapshot["entries"] =
+            QJsonArray{QJsonObject{{"source", "/a.py"}, {"doc", 0}, {"has_module", true}}};
+        QVERIFY(model.setSnapshot(snapshot, error));
+        QVERIFY(model.fileView({"/a.py", "<module>"})->message.isEmpty());
+        QCOMPARE(model.fileView({"/a.py", "f"})->message, QString(ChartGoneMessage));
+        // A chart of a file that left the workspace is gone; the file alone has no view.
+        const auto gone = model.fileView({"/gone.py", "f"});
+        QVERIFY(gone.has_value());
+        QCOMPARE(gone->document, -1);
+        QCOMPARE(gone->message, QString(ChartGoneMessage));
+        QVERIFY(!model.fileView({"/gone.py", {}}).has_value());
     }
     void chartForLinePicksTheSmallestEnclosingFunctionElseTheModule() {
         const auto span = [](const QString &name, int first, int last) {

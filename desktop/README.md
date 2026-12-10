@@ -84,7 +84,9 @@ The chart flags of `pyflowcharts explore` set the starting chart options: `--var
 - Files in folders built from their output keys, each named after its source file, with its
   functions and skipped functions in line order and the module chart last. Folders and files
   you collapse stay collapsed after a re-parse; a search shows every match.
-- Call graph, per-function charts and module charts.
+- Call graph, per-function charts and module charts. When a re-parse removes the open chart, a
+  notice takes its place, with Back and Forward leading to its neighbours in the history; the
+  chart is shown again if it comes back, and a skipped function is charted once it is fixed.
 - Native vector nodes, edges, labels and cluster boundaries, laid out by Graphviz.
 - Drag empty canvas space to pan, wheel to zoom, or use Fit / `Ctrl+0` and `Ctrl++` / `Ctrl+-`.
 - Select a flowchart node to highlight its source lines; click a source line to select the

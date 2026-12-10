@@ -13,6 +13,10 @@ struct FileRef {
     QString qualname; // Empty for a file; otherwise the selected skipped function.
 };
 
+// What a view shows in place of a chart that left the workspace.
+inline constexpr char ChartGoneMessage[] =
+    "This chart no longer exists. Choose another chart in the list, or open the call graph.";
+
 struct FileView {
     int document = -1;
     QString message;
@@ -28,6 +32,9 @@ public:
     QStringList diagnostics() const;
     QString sourceText(int document) const;
     QString sourcePath(int document) const;
+    // The view of a file, or of one of its charts that cannot be drawn: the file's error, else
+    // the function's skipped message, else ChartGoneMessage when the file has no such chart
+    // (an empty message: it has). Nothing for a file outside the workspace without a qualname.
     std::optional<FileView> fileView(const FileRef &ref) const;
     QString key(const ChartRef &ref) const;
     QJsonObject chart(const ChartRef &ref) const;

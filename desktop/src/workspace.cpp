@@ -1,5 +1,6 @@
 #include "workspace.h"
 
+#include <algorithm>
 #include <limits>
 
 namespace flowcharts {
@@ -61,6 +62,22 @@ void setSkipped(const QJsonArray &skipped, const QString &qualname, FileView &vi
     }
 }
 
+bool hasChart(const QJsonObject &entry, const QString &qualname) {
+    if (qualname == "<module>")
+        return entry["has_module"].toBool();
+    const auto functions = entry["functions"].toArray();
+    return std::any_of(functions.begin(), functions.end(), [&qualname](const QJsonValue &value) {
+        return value.toObject()["qualname"].toString() == qualname;
+    });
+}
+
+// A chart's view in a file without a read error: skipped, gone, or nothing to say.
+void setChartState(const QJsonObject &entry, const QString &qualname, FileView &view) {
+    setSkipped(entry["skipped"].toArray(), qualname, view);
+    if (view.message.isEmpty() && !hasChart(entry, qualname))
+        view.message = ChartGoneMessage;
+}
+
 } // namespace
 
 std::optional<FileView> Workspace::fileView(const FileRef &ref) const {
@@ -73,10 +90,12 @@ std::optional<FileView> Workspace::fileView(const FileRef &ref) const {
             result.document = entry["doc"].toInt();
         result.message = entry["error"].toString();
         if (result.message.isEmpty() && !ref.qualname.isEmpty())
-            setSkipped(entry["skipped"].toArray(), ref.qualname, result);
+            setChartState(entry, ref.qualname, result);
         return result;
     }
-    return std::nullopt;
+    if (ref.qualname.isEmpty())
+        return std::nullopt;
+    return FileView{-1, ChartGoneMessage, 0};
 }
 
 QString Workspace::key(const ChartRef &ref) const {
