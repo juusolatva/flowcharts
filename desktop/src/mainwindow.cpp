@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 
+#include "callspanel.h"
 #include "chartbrowser.h"
 #include "graphview.h"
 #include "sourceview.h"
@@ -18,9 +19,9 @@ namespace flowcharts {
 MainWindow::MainWindow(const QString &engine, const QStringList &arguments,
                        const QString &workingDirectory, QWidget *parent)
     : QMainWindow(parent), m_command{engine, arguments, workingDirectory},
-      m_browser(new ChartBrowser(this)), m_graph(new GraphView(this)),
-      m_source(new SourceView(this)), m_diagnostics(new QPlainTextEdit(this)),
-      m_sourceDock(new QDockWidget("Source", this)),
+      m_browser(new ChartBrowser(this)), m_calls(new CallsPanel(this)),
+      m_graph(new GraphView(this)), m_source(new SourceView(this)),
+      m_diagnostics(new QPlainTextEdit(this)), m_sourceDock(new QDockWidget("Source", this)),
       m_diagnosticsDock(new QDockWidget("Diagnostics", this)),
       m_status(new QLabel("Starting engine…", this)), m_selection(new QLabel(this)) {
     setWindowTitle("Flowcharts");
@@ -31,6 +32,10 @@ MainWindow::MainWindow(const QString &engine, const QStringList &arguments,
     browserDock->setWidget(m_browser);
     browserDock->setObjectName("workspaceDock");
     addDockWidget(Qt::LeftDockWidgetArea, browserDock);
+    auto *callsDock = new QDockWidget("Calls", this);
+    callsDock->setWidget(m_calls);
+    callsDock->setObjectName("callsDock");
+    splitDockWidget(browserDock, callsDock, Qt::Vertical);
     m_sourceDock->setWidget(m_source);
     m_sourceDock->setObjectName("sourceDock");
     addDockWidget(Qt::RightDockWidgetArea, m_sourceDock);
@@ -40,6 +45,7 @@ MainWindow::MainWindow(const QString &engine, const QStringList &arguments,
     addDockWidget(Qt::BottomDockWidgetArea, m_diagnosticsDock);
     m_diagnosticsDock->hide();
     resizeDocks({browserDock, m_sourceDock}, {270, 450}, Qt::Horizontal);
+    resizeDocks({browserDock, callsDock}, {600, 200}, Qt::Vertical);
     // Node titles come from source code: never let QLabel guess they are rich text.
     m_selection->setObjectName("selection");
     m_selection->setTextFormat(Qt::PlainText);
@@ -48,7 +54,9 @@ MainWindow::MainWindow(const QString &engine, const QStringList &arguments,
     m_status->setTextFormat(Qt::PlainText);
     statusBar()->addPermanentWidget(m_status);
     buildActions();
-    menuBar()->findChild<QMenu *>("viewMenu")->addAction(browserDock->toggleViewAction());
+    auto *viewMenu = menuBar()->findChild<QMenu *>("viewMenu");
+    viewMenu->addAction(browserDock->toggleViewAction());
+    viewMenu->addAction(callsDock->toggleViewAction());
     connectViews();
     connectEngine();
     m_engine.start(m_command.program, m_command.arguments, m_command.workingDirectory);
@@ -59,6 +67,8 @@ void MainWindow::connectViews() {
             [this](int doc, const QString &name) { showChart({doc, name}); });
     connect(m_browser, &ChartBrowser::fileSelected, this,
             [this](const QString &source, const QString &name) { showFile({source, name}); });
+    connect(m_calls, &CallsPanel::chartActivated, this,
+            [this](int doc, const QString &name) { showChart({doc, name}); });
     connect(m_graph, &GraphView::nodeSelected, this, &MainWindow::selectNode);
     connect(m_graph, &GraphView::nodeActivated, this, [this](const QString &id) {
         if (auto target = m_workspace.target(m_current, id))

@@ -1,3 +1,4 @@
+#include "callspanel.h"
 #include "chartbrowser.h"
 #include "commandline.h"
 #include "graphview.h"
@@ -9,10 +10,12 @@
 #include <QFile>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
+#include <QLabel>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTreeView>
+#include <QTreeWidget>
 #include <QtTest>
 
 #include <algorithm>
@@ -162,6 +165,48 @@ private slots:
         forward->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "last#start"), 10000);
         QVERIFY(!forward->isEnabled());
+    }
+    void callsPanelFollowsTheOpenChart() {
+        if (QStandardPaths::findExecutable("uv").isEmpty())
+            QSKIP("uv is needed for the real Python worker integration test");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        writeSource(directory.filePath("app.py"),
+                    "import lib\n\ndef caller():\n    return lib.target()\n");
+        writeSource(directory.filePath("lib.py"), "def target():\n    return 7\n");
+        const auto engine = defaultEngine();
+        MainWindow window(engine.program, engine.arguments, engine.workingDirectory);
+        window.show();
+        window.openPaths({directory.path()});
+        auto *graph = window.findChild<GraphView *>();
+        auto *browser = window.findChild<ChartBrowser *>();
+        auto *panel = window.findChild<CallsPanel *>();
+        QVERIFY(panel);
+        auto *tree = panel->findChild<QTreeWidget *>();
+        const auto *message = panel->findChild<QLabel *>();
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "1#target"), 15000);
+        QVERIFY(message->isVisible());
+        QVERIFY(!tree->isVisible());
+
+        browser->chartSelected(1, "target");
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "target#start"), 10000);
+        QVERIFY(tree->isVisible());
+        QCOMPARE(tree->topLevelItem(0)->text(0), QString("Called by (1)"));
+        QCOMPARE(tree->topLevelItem(1)->text(0), QString("Calls (0)"));
+        auto *caller = tree->topLevelItem(0)->child(0);
+        QCOMPARE(caller->text(0), QString("caller"));
+
+        tree->setFocus();
+        tree->setCurrentItem(caller);
+        QTest::keyClick(tree, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "caller#start"), 10000);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QString("Called by (0)"));
+        QCOMPARE(tree->topLevelItem(1)->text(0), QString("Calls (1)"));
+        QCOMPARE(tree->topLevelItem(1)->child(0)->text(0), QString("target"));
+
+        browser->fileSelected(QDir(directory.path()).filePath("lib.py"), {});
+        QVERIFY(message->isVisible());
+        QVERIFY(!tree->isVisible());
     }
     void defaultWorkerIgnoresLaunchDirectory() {
         if (QStandardPaths::findExecutable("uv").isEmpty())

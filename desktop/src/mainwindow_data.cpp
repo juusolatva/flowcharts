@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 
+#include "callspanel.h"
 #include "chartbrowser.h"
 #include "graphview.h"
 #include "sourceview.h"
@@ -19,6 +20,7 @@ void MainWindow::openPaths(const QStringList &paths) {
     m_paths = absolutePaths;
     m_workspace = Workspace{};
     m_browser->setWorkspace(m_workspace);
+    m_calls->showMessage({});
     m_source->clear();
     m_diagnostics->clear();
     m_graph->clearGraph("Analysing source files…");
@@ -120,6 +122,7 @@ void MainWindow::showChart(const ChartRef &ref, bool record) {
     m_back->setEnabled(m_history.index > 0);
     m_forward->setEnabled(m_history.index + 1 < m_history.refs.size());
     m_selection->clear();
+    showCalls();
     if (ref.document < 0) {
         m_source->clear();
         setWindowTitle("Call graph — Flowcharts");
@@ -152,6 +155,7 @@ void MainWindow::showFile(FileRef ref) {
     m_source->setPlainText(m_workspace.sourceText(view.document));
     m_source->highlightLines(view.line, view.line);
     m_selection->clear();
+    showCalls();
     setWindowTitle(ref.source + " — Flowcharts");
 }
 
@@ -176,6 +180,13 @@ void MainWindow::selectNode(const QString &id) {
     if (m_workspace.target(m_current, id))
         text += " · Double-click to open";
     m_selection->setText(text);
+}
+
+void MainWindow::showCalls() {
+    if (!m_hasChart || m_current.document < 0)
+        m_calls->showMessage("Open a function chart to see what calls it and what it calls.");
+    else
+        m_calls->setLinks(m_workspace.callers(m_current), m_workspace.callees(m_current));
 }
 
 void MainWindow::navigate(int delta) {

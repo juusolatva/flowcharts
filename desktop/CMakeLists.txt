@@ -30,6 +30,7 @@ add_library(flowcharts-ui STATIC
     src/graphview.cpp src/graphview.h
     src/sourceview.cpp src/sourceview.h
     src/chartbrowser.cpp src/chartbrowser.h
+    src/callspanel.cpp src/callspanel.h
     src/mainwindow.cpp src/mainwindow.h src/mainwindow_data.cpp
 )
 target_include_directories(flowcharts-ui PUBLIC src)
