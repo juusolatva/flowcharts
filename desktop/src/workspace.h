@@ -2,6 +2,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QVector>
 #include <optional>
 
 namespace flowcharts {
@@ -13,6 +14,15 @@ struct ChartRef {
     ChartRef(int doc, const QString &name) : document(doc), qualname(name) {}
     friend bool operator==(const ChartRef &a, const ChartRef &b) {
         return a.document == b.document && a.qualname == b.qualname;
+    }
+};
+
+// A function chart another one calls or is called by, named for a list of links.
+struct FunctionLink {
+    ChartRef chart;
+    QString label; // The qualname, followed by the file key when several files define it.
+    friend bool operator==(const FunctionLink &a, const FunctionLink &b) {
+        return a.chart == b.chart && a.label == b.label;
     }
 };
 
@@ -45,12 +55,18 @@ public:
     QString nodeForLine(const ChartRef &ref, int line) const;
     std::optional<ChartRef> findChart(const QString &source, const QString &qualname) const;
     std::optional<ChartRef> target(const ChartRef &ref, const QString &node) const;
+    // The charts with a linked call to ref, and the function charts ref calls, in the
+    // engine's edge order. Empty for the call graph and for charts no edge names.
+    QVector<FunctionLink> callers(const ChartRef &ref) const;
+    QVector<FunctionLink> callees(const ChartRef &ref) const;
 
 private:
     QJsonObject document(int index) const;
     std::optional<ChartRef> callGraphTarget(const QString &id) const;
     // Adds the chart a linked call target names; false if it differs from one found earlier.
     bool addCallTarget(const QJsonObject &target, std::optional<ChartRef> &result) const;
+    // The far end of every edge whose near end (caller or callee, by `fromCaller`) is ref.
+    QVector<FunctionLink> links(const ChartRef &ref, bool fromCaller) const;
     QJsonObject m_snapshot;
 };
 

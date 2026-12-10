@@ -28,6 +28,41 @@ static QJsonObject fixture() {
             {"documents", QJsonArray{QJsonObject{{"document", doc}, {"source_text", "hello"}}}}};
 }
 
+static QJsonArray edge(int fromDoc, const QString &from, int toDoc, const QString &to) {
+    return QJsonArray{QJsonArray{fromDoc, from}, QJsonArray{toDoc, to}};
+}
+
+// Two files that both define f; the edges are sorted as the engine sends them.
+static QJsonObject callFixture() {
+    const auto functions = [](const QStringList &names) {
+        QJsonArray result;
+        for (const auto &name : names)
+            result.append(QJsonObject{{"qualname", name}});
+        return result;
+    };
+    const auto document = [](const QString &source, const QJsonArray &charts) {
+        return QJsonObject{
+            {"source_text", ""},
+            {"document",
+             QJsonObject{{"schema_version", 3}, {"source", source}, {"functions", charts}}}};
+    };
+    const auto a = functions({"f", "h"});
+    const auto b = functions({"f"});
+    return {{"generation", 1},
+            {"entries", QJsonArray{QJsonObject{{"key", "a"},
+                                               {"source", "/a.py"},
+                                               {"doc", 0},
+                                               {"functions", a},
+                                               {"has_module", false}},
+                                   QJsonObject{{"key", "b"},
+                                               {"source", "/b.py"},
+                                               {"doc", 1},
+                                               {"functions", b},
+                                               {"has_module", false}}}},
+            {"edges", QJsonArray{edge(0, "f", 0, "h"), edge(0, "f", 1, "f"), edge(0, "h", 1, "f")}},
+            {"documents", QJsonArray{document("/a.py", a), document("/b.py", b)}}};
+}
+
 class WorkspaceTest : public QObject {
     Q_OBJECT
 private slots:
@@ -156,6 +191,62 @@ private slots:
         for (const auto &id : {"", "0", "#f", "0#", "0#missing", "999#f"})
             QVERIFY2(!model.target({}, id).has_value(), id);
         QVERIFY(!model.target({0, "f"}, "outer").has_value());
+    }
+    void callersAndCalleesNameRepeatedFunctionsWithTheirFile() {
+        Workspace model;
+        QString error;
+        QVERIFY(model.setSnapshot(callFixture(), error));
+        QCOMPARE(model.callees({0, "f"}),
+                 QVector<FunctionLink>({{{0, "h"}, "h"}, {{1, "f"}, "f (b)"}}));
+        QCOMPARE(model.callers({1, "f"}),
+                 QVector<FunctionLink>({{{0, "f"}, "f (a)"}, {{0, "h"}, "h"}}));
+        QCOMPARE(model.callers({0, "h"}), QVector<FunctionLink>({{{0, "f"}, "f (a)"}}));
+        QVERIFY(model.callees({1, "f"}).isEmpty());
+    }
+    void unknownChartsAndTheCallGraphHaveNoCallersOrCallees() {
+        Workspace model;
+        QString error;
+        QVERIFY(model.setSnapshot(callFixture(), error));
+        QVERIFY(model.callers({5, "zz"}).isEmpty());
+        QVERIFY(model.callees({5, "zz"}).isEmpty());
+        QVERIFY(model.callers({}).isEmpty());
+        QVERIFY(model.callees({}).isEmpty());
+    }
+    void moduleChartsInSeveralFilesAreNamedWithTheirFile() {
+        auto snapshot = callFixture();
+        auto entries = snapshot["entries"].toArray();
+        for (int i = 0; i < entries.size(); ++i) {
+            auto entry = entries[i].toObject();
+            entry["has_module"] = true;
+            entries[i] = entry;
+        }
+        snapshot["entries"] = entries;
+        snapshot["edges"] = QJsonArray{edge(0, "<module>", 1, "f"), edge(1, "<module>", 1, "f")};
+        Workspace model;
+        QString error;
+        QVERIFY(model.setSnapshot(snapshot, error));
+        QCOMPARE(model.callers({1, "f"}),
+                 QVector<FunctionLink>(
+                     {{{0, "<module>"}, "<module> (a)"}, {{1, "<module>"}, "<module> (b)"}}));
+    }
+    void edgesToUnknownDocumentsOrMalformedEdgesAreIgnored() {
+        auto snapshot = callFixture();
+        snapshot["edges"] = QJsonArray{
+            edge(0, "<module>", 9, "x"),
+            edge(0, "<module>", 0, "h"),
+            QJsonArray{QJsonArray{0, "<module>"}},
+            QJsonArray{QJsonArray{0}, QJsonArray{0, "h"}},
+            QJsonArray{QJsonArray{"0", "<module>"}, QJsonArray{0, "h"}},
+            "edge",
+        };
+        Workspace model;
+        QString error;
+        QVERIFY(model.setSnapshot(snapshot, error));
+        QCOMPARE(model.callees({0, "<module>"}), QVector<FunctionLink>({{{0, "h"}, "h"}}));
+        QCOMPARE(model.callers({0, "h"}), QVector<FunctionLink>({{{0, "<module>"}, "<module>"}}));
+        snapshot.remove("edges");
+        QVERIFY(model.setSnapshot(snapshot, error));
+        QVERIFY(model.callers({0, "h"}).isEmpty());
     }
     void rejectsUnknownSchemaAndMalformedSnapshotsAtomically() {
         Workspace model;
