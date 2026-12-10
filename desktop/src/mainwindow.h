@@ -73,6 +73,12 @@ private:
     struct History {
         QVector<ChartRef> refs;
         int index = -1;
+        QAction *back = nullptr;
+        QAction *forward = nullptr;
+        void updateActions() const {
+            back->setEnabled(index > 0);
+            forward->setEnabled(index + 1 < refs.size());
+        }
     };
     History m_history;
     ChartBrowser *m_browser;
@@ -84,8 +90,6 @@ private:
     QDockWidget *m_diagnosticsDock;
     QLabel *m_status;
     QLabel *m_selection;
-    QAction *m_back = nullptr;
-    QAction *m_forward = nullptr;
 };
 
 } // namespace flowcharts

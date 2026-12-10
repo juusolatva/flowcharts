@@ -34,8 +34,7 @@ void MainWindow::openPaths(const QStringList &paths) {
     m_requests.graph = -1;
     m_requests.refresh = -1;
     m_requests.refreshError.clear();
-    m_back->setEnabled(false);
-    m_forward->setEnabled(false);
+    m_history.updateActions();
     m_requests.open = m_engine.request("open", {{"paths", QJsonArray::fromStringList(m_paths)}});
 }
 
@@ -95,8 +94,7 @@ void MainWindow::applySnapshot(const QJsonObject &snapshot) {
         if (i <= oldIndex)
             m_history.index = m_history.refs.size() - 1;
     }
-    m_back->setEnabled(m_history.index > 0);
-    m_forward->setEnabled(m_history.index + 1 < m_history.refs.size());
+    m_history.updateActions();
     if (m_file) {
         showFile(*m_file);
         return;
@@ -125,8 +123,7 @@ void MainWindow::showChart(const ChartRef &ref, bool record) {
         m_history.refs.append(ref);
         m_history.index = m_history.refs.size() - 1;
     }
-    m_back->setEnabled(m_history.index > 0);
-    m_forward->setEnabled(m_history.index + 1 < m_history.refs.size());
+    m_history.updateActions();
     m_selection->clear();
     showCalls();
     if (ref.document < 0) {
