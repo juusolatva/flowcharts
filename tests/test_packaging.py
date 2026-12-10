@@ -1,6 +1,7 @@
 """The packaging scripts in desktop/packaging/ (not part of the installed package)."""
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -41,3 +42,37 @@ def test_the_engine_is_frozen_from_the_desktop_entry_point(tmp_path):
     assert ["--exclude-module", "ssl"] == arguments[
         arguments.index("ssl") - 1 : arguments.index("ssl") + 1
     ]
+
+
+def load_smoke():
+    spec = importlib.util.spec_from_file_location(
+        "smoke_test", ROOT / "desktop" / "packaging" / "smoke_test.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_smoke_test_runs_the_app_with_only_the_system_path():
+    environment = {
+        "PATH": "/opt/Qt/bin:/usr/bin",
+        "LD_LIBRARY_PATH": "/opt/Qt/lib",
+        "QT_PLUGIN_PATH": "/opt/Qt/plugins",
+        "DISPLAY": ":99",
+    }
+    clean = load_smoke().clean_environment(environment)
+    assert "/opt/Qt" not in clean["PATH"]
+    assert clean["DISPLAY"] == ":99"
+    assert "LD_LIBRARY_PATH" not in clean
+    assert "QT_PLUGIN_PATH" not in clean
+
+
+def test_smoke_test_fails_when_the_app_exits_early(tmp_path):
+    source = tmp_path / "a.py"
+    source.write_text("pass\n")
+    smoke = load_smoke()
+    assert smoke.main([sys.executable, str(source), "--seconds", "20"]) == 1  # runs a.py, exits
+    sleeper = tmp_path / "sleep.py"
+    sleeper.write_text("import time\ntime.sleep(30)\n")
+    assert smoke.main([sys.executable, str(sleeper), "--seconds", "1"]) == 0

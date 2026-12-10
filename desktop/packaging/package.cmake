@@ -1,10 +1,11 @@
 # Release package: the app, its Qt runtime and the frozen engine in one portable archive
 # (ZIP on Windows, TGZ on Linux). Graphviz is not bundled; users install it themselves.
 #
-#   cmake -S desktop -B build/package -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+#   uv run --group packaging python desktop/packaging/freeze_engine.py
+#   cmake -S desktop -B build/package -DCMAKE_BUILD_TYPE=Release \
 #     -DFLOWCHARTS_PACKAGE=ON -DFLOWCHARTS_ENGINE_DIR=build/engine/flowcharts-engine
 #   cmake --build build/package --config Release --parallel
-#   cpack --config build/package/CPackConfig.cmake -C Release -B build/package/dist
+#   cpack --config build/package/CPackConfig.cmake -C Release -B build/dist
 
 if(Qt6_VERSION VERSION_LESS 6.5)
     message(FATAL_ERROR "Packaging needs Qt 6.5 or later for its deployment script")
@@ -17,7 +18,7 @@ get_filename_component(FLOWCHARTS_ENGINE_DIR "${FLOWCHARTS_ENGINE_DIR}" ABSOLUTE
 
 # Windows users expect the program at the top of the unpacked folder.
 if(WIN32)
-    set(CMAKE_INSTALL_BINDIR "." CACHE STRING "Executables, relative to the package root")
+    set(CMAKE_INSTALL_BINDIR ".") # shadows the GNUInstallDirs cache entry
 endif()
 include(GNUInstallDirs)
 
