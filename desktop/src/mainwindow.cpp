@@ -74,10 +74,7 @@ void MainWindow::connectViews() {
         if (auto target = m_workspace.target(m_current, id))
             showChart(*target);
     });
-    connect(m_source, &SourceView::lineClicked, this, [this](int line) {
-        if (m_hasChart && m_current.document >= 0)
-            m_graph->selectNode(m_workspace.nodeForLine(m_current, line));
-    });
+    connect(m_source, &SourceView::lineClicked, this, &MainWindow::openLine);
 }
 
 void MainWindow::connectEngine() {

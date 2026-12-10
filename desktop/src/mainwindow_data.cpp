@@ -11,6 +11,8 @@
 #include <QLabel>
 #include <QPlainTextEdit>
 
+#include <utility>
+
 namespace flowcharts {
 
 void MainWindow::openPaths(const QStringList &paths) {
@@ -27,6 +29,7 @@ void MainWindow::openPaths(const QStringList &paths) {
     m_history.refs.clear();
     m_history.index = -1;
     m_hasChart = false;
+    m_pendingLine = 0;
     m_file.reset();
     m_requests.graph = -1;
     m_requests.refresh = -1;
@@ -60,6 +63,8 @@ void MainWindow::acceptGraph(const QJsonObject &result) {
         return;
     }
     m_graph->setGraph(graph, m_workspace.key(m_current));
+    if (m_pendingLine > 0)
+        m_graph->selectNode(m_workspace.nodeForLine(m_current, std::exchange(m_pendingLine, 0)));
 }
 
 void MainWindow::applySnapshot(const QJsonObject &snapshot) {
@@ -110,6 +115,7 @@ void MainWindow::showChart(const ChartRef &ref, bool record) {
     if (ref.document >= 0 && m_workspace.chart(ref).isEmpty())
         return;
     const bool same = m_hasChart && m_graph->chartKey() == m_workspace.key(ref);
+    m_pendingLine = 0;
     m_current = ref;
     m_file.reset();
     m_hasChart = true;
@@ -146,6 +152,7 @@ void MainWindow::showChart(const ChartRef &ref, bool record) {
 void MainWindow::showFile(FileRef ref) {
     m_file = ref;
     m_hasChart = false;
+    m_pendingLine = 0;
     m_requests.graph = -1;
     const auto view = m_workspace.fileView(ref).value_or(
         FileView{-1, "Source file is no longer in the workspace", 0});
@@ -187,6 +194,36 @@ void MainWindow::showCalls() {
         m_calls->showMessage("Open a function chart to see what calls it and what it calls.");
     else
         m_calls->setLinks(m_workspace.callers(m_current), m_workspace.callees(m_current));
+}
+
+int MainWindow::shownDocument() const {
+    if (m_hasChart)
+        return m_current.document;
+    return m_file ? m_workspace.fileView(*m_file).value_or(FileView{}).document : -1;
+}
+
+void MainWindow::openLine(int line) {
+    const int document = shownDocument();
+    if (document < 0)
+        return; // The call graph, or a file that could not be read: no source lines.
+    if (m_hasChart) {
+        if (const auto id = m_workspace.nodeForLine(m_current, line); !id.isEmpty()) {
+            // Until the chart an earlier click opened is drawn, remember the newer line.
+            if (m_pendingLine > 0)
+                m_pendingLine = line;
+            else
+                m_graph->selectNode(id);
+            return;
+        }
+    }
+    // A chart's start node spans all of it, so the target is never the chart shown.
+    const auto target = m_workspace.chartForLine(document, line);
+    if (!target) {
+        m_graph->selectNode({});
+        return;
+    }
+    showChart(*target);
+    m_pendingLine = line;
 }
 
 void MainWindow::navigate(int delta) {

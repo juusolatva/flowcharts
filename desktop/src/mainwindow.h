@@ -36,6 +36,8 @@ private:
     void showChart(const ChartRef &ref, bool record = true);
     void showFile(FileRef ref);
     void selectNode(const QString &id);
+    void openLine(int line);
+    int shownDocument() const;
     void showCalls();
     void navigate(int delta);
     void reportError(const QString &message);
@@ -52,6 +54,9 @@ private:
     ChartRef m_current;
     std::optional<FileRef> m_file;
     bool m_hasChart = false;
+    // A source line clicked outside the shown chart; its node is selected once the chart
+    // it opened is drawn. 0 when there is none.
+    int m_pendingLine = 0;
     // The latest request of each kind; answers to older ones are ignored.
     struct Requests {
         qint64 open = -1;
