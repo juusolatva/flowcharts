@@ -1,11 +1,14 @@
+#include "callspanel.h"
 #include "chartbrowser.h"
 #include "graphview.h"
 #include "sourceview.h"
 
+#include <QLabel>
 #include <QLineEdit>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTreeView>
+#include <QTreeWidget>
 #include <QtTest>
 
 using namespace flowcharts;
@@ -152,6 +155,53 @@ private slots:
         QVERIFY(source.extraSelections().isEmpty());
         source.highlightLines(1, 1);
         QCOMPARE(source.extraSelections().size(), 1);
+    }
+    void callsPanelListsCallersAndCalleesAndOpensThem() {
+        CallsPanel panel;
+        panel.show();
+        auto *tree = panel.findChild<QTreeWidget *>();
+        const auto *message = panel.findChild<QLabel *>();
+        QVERIFY(tree && message);
+        panel.setLinks({{{0, "f"}, "f (a)"}, {{0, "<module>"}, "<module>"}}, {});
+        QVERIFY(tree->isVisible());
+        QVERIFY(!message->isVisible());
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        const auto *callers = tree->topLevelItem(0);
+        const auto *callees = tree->topLevelItem(1);
+        QCOMPARE(callers->text(0), QString("Called by (2)"));
+        QCOMPARE(callees->text(0), QString("Calls (0)"));
+        QVERIFY(callers->isExpanded() && callees->isExpanded());
+        QCOMPARE(callers->childCount(), 2);
+        QCOMPARE(callers->child(0)->text(0), QString("f (a)"));
+        QCOMPARE(callers->child(1)->text(0), QString("<module>"));
+        QCOMPARE(callees->childCount(), 1);
+        QCOMPARE(callees->child(0)->text(0), QString("None"));
+        QVERIFY(!(callees->child(0)->flags() & Qt::ItemIsEnabled));
+
+        QSignalSpy opened(&panel, &CallsPanel::chartActivated);
+        tree->setFocus();
+        tree->setCurrentItem(tree->topLevelItem(0));
+        QTest::keyClick(tree, Qt::Key_Return);
+        QVERIFY(opened.isEmpty());
+        tree->setCurrentItem(callers->child(1));
+        QVERIFY(opened.isEmpty());
+        QTest::keyClick(tree, Qt::Key_Return);
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened[0][0].toInt(), 0);
+        QCOMPARE(opened[0][1].toString(), QString("<module>"));
+    }
+    void callsPanelShowsMessagesInsteadOfAnEmptyTree() {
+        CallsPanel panel;
+        panel.show();
+        const auto *tree = panel.findChild<QTreeWidget *>();
+        const auto *message = panel.findChild<QLabel *>();
+        panel.setLinks({{{1, "g"}, "g"}}, {{{1, "h"}, "h"}});
+        panel.showMessage("Open a function");
+        QVERIFY(!tree->isVisible());
+        QVERIFY(message->isVisible());
+        QCOMPARE(message->text(), QString("Open a function"));
+        QCOMPARE(message->textFormat(), Qt::PlainText);
+        QCOMPARE(tree->topLevelItemCount(), 0);
     }
     void nodeSelectionEmitsIdentity() {
         GraphView view;

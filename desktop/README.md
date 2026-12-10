@@ -70,7 +70,7 @@ analysis engine, not a requirement to rewrite it now.
 
 ## Current interactions
 
-- Dockable workspace, source and diagnostics panes.
+- Dockable workspace, calls, source and diagnostics panes.
 - Case-insensitive file/function search (`Ctrl+F`).
 - Call graph, per-function charts and module charts.
 - Native vector nodes, edges, labels and cluster boundaries, laid out by Graphviz.
@@ -79,6 +79,9 @@ analysis engine, not a requirement to rewrite it now.
   smallest covering node in the current chart.
 - Double-click a call-graph node to open its chart. Double-click a flowchart node to open its
   callee when its resolved calls have exactly one distinct target.
+- The **Calls** pane lists the functions that call the open chart (**Called by**) and the
+  function charts it calls (**Calls**), naming the file when several files define the same name.
+  Press Enter or double-click an entry to open its chart.
 - Back/forward chart navigation (`Alt+Left` / `Alt+Right` on typical desktop keymaps).
 - Automatic file-change polling and settled re-parsing, including new/deleted directory inputs.
 - Retain pan/zoom and surviving node selection when the same chart is redrawn after a save.
@@ -129,10 +132,10 @@ the checkout's Python environment, Graphviz and Qt libraries. Packaging must col
 runtimes/plugins and their license notices (or, later, the C++ analysis executable). Simply
 copying this development executable is not a portable distribution.
 
-The initial slice also does not yet have source syntax highlighting/editing, the browser's
-full Calls/Called-by controls, cross-function source-line navigation, chart-option controls,
-export dialogs, saved sessions or persisted window layout. The browser is not being removed
-until the replacement is ready. Python analysis/CFG behavior and IR schema version 3 are unchanged.
+The initial slice also does not yet have source syntax highlighting/editing, cross-function
+source-line navigation, chart-option controls, export dialogs, saved sessions or persisted
+window layout. The browser is not being removed until the replacement is ready. Python
+analysis/CFG behavior and IR schema version 3 are unchanged.
 
 The native renderer implements the Graphviz drawing operations used by the existing DOT
 backends, not an arbitrary SVG/xdot viewer; unsupported drawing operations are reported rather
@@ -143,9 +146,11 @@ than silently omitted.
 - `commandline.*`: launcher options and replaceable engine command.
 - `engineclient.*`, `protocol.*`: asynchronous, bounded JSON-lines process transport.
 - `workspace.*`: semantic document access, stable chart identity and source/call navigation.
+- `callindex.*`, `chartref.h`: callers and callees from the snapshot edges; chart identities.
 - `drawing.*`, `graphlayout.*`: Graphviz geometry decoding, independent of widgets.
 - `graphview.*`: native scene items and canvas interaction.
 - `sourceview.*`, `chartbrowser.*`: source gutter/highlighting and filtered chart tree.
+- `callspanel.*`: the open chart's callers and callees.
 - `mainwindow.*`, `mainwindow_data.cpp`: application shell and workspace/view coordination.
 - `../src/pyflowcharts/desktop/`: temporary Python engine adapter, not analysis-engine changes.
 

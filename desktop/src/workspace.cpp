@@ -31,6 +31,7 @@ bool Workspace::setSnapshot(const QJsonObject &snapshot, QString &error) {
         }
     }
     m_snapshot = snapshot;
+    m_calls = CallIndex(snapshot);
     return true;
 }
 

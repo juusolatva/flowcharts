@@ -1,20 +1,12 @@
 #pragma once
 
+#include "callindex.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <optional>
 
 namespace flowcharts {
-
-struct ChartRef {
-    int document = -1; // -1 denotes the run's call graph
-    QString qualname;
-    ChartRef() = default;
-    ChartRef(int doc, const QString &name) : document(doc), qualname(name) {}
-    friend bool operator==(const ChartRef &a, const ChartRef &b) {
-        return a.document == b.document && a.qualname == b.qualname;
-    }
-};
 
 struct FileRef {
     QString source;
@@ -45,6 +37,10 @@ public:
     QString nodeForLine(const ChartRef &ref, int line) const;
     std::optional<ChartRef> findChart(const QString &source, const QString &qualname) const;
     std::optional<ChartRef> target(const ChartRef &ref, const QString &node) const;
+    // The charts with a linked call to ref, and the function charts ref calls, in the
+    // engine's edge order. Empty for the call graph and for charts no edge names.
+    QVector<FunctionLink> callers(const ChartRef &ref) const { return m_calls.callers(ref); }
+    QVector<FunctionLink> callees(const ChartRef &ref) const { return m_calls.callees(ref); }
 
 private:
     QJsonObject document(int index) const;
@@ -52,6 +48,7 @@ private:
     // Adds the chart a linked call target names; false if it differs from one found earlier.
     bool addCallTarget(const QJsonObject &target, std::optional<ChartRef> &result) const;
     QJsonObject m_snapshot;
+    CallIndex m_calls;
 };
 
 } // namespace flowcharts

@@ -12,6 +12,7 @@ class QPlainTextEdit;
 
 namespace flowcharts {
 
+class CallsPanel;
 class ChartBrowser;
 class GraphView;
 class SourceView;
@@ -35,6 +36,7 @@ private:
     void showChart(const ChartRef &ref, bool record = true);
     void showFile(FileRef ref);
     void selectNode(const QString &id);
+    void showCalls();
     void navigate(int delta);
     void reportError(const QString &message);
 
@@ -69,6 +71,7 @@ private:
     };
     History m_history;
     ChartBrowser *m_browser;
+    CallsPanel *m_calls;
     GraphView *m_graph;
     SourceView *m_source;
     QPlainTextEdit *m_diagnostics;

@@ -24,12 +24,15 @@ add_library(flowcharts-ui STATIC
     src/commandline.cpp src/commandline.h
     src/protocol.cpp src/protocol.h
     src/engineclient.cpp src/engineclient.h
+    src/chartref.h
+    src/callindex.cpp src/callindex.h
     src/workspace.cpp src/workspace.h
     src/drawing.cpp src/drawing.h
     src/graphlayout.cpp src/graphlayout.h
     src/graphview.cpp src/graphview.h
     src/sourceview.cpp src/sourceview.h
     src/chartbrowser.cpp src/chartbrowser.h
+    src/callspanel.cpp src/callspanel.h
     src/mainwindow.cpp src/mainwindow.h src/mainwindow_data.cpp
 )
 target_include_directories(flowcharts-ui PUBLIC src)
