@@ -42,7 +42,7 @@ bool parseObjects(const QJsonArray &objects, int clusters, GraphLayout &parsed, 
             return false;
         }
         names.insert(name);
-        parsed.nodes.append({name, drawing});
+        parsed.nodes.append({name, drawing, {}});
     }
     return true;
 }
