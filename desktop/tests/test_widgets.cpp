@@ -3,10 +3,12 @@
 #include "graphview.h"
 #include "sourceview.h"
 
+#include <QBrush>
 #include <QLabel>
 #include <QLineEdit>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QStyle>
 #include <QTreeView>
 #include <QTreeWidget>
 #include <QtTest>
@@ -21,6 +23,44 @@ static GraphLayout graph() {
     drawing.bounds = drawing.hitShape.boundingRect().adjusted(-3, -3, 3, 3);
     result.nodes.append({"node", drawing});
     return result;
+}
+
+// A workspace whose documents are only placeholders: the chart browser reads the entries.
+static Workspace browserWorkspace(const QJsonArray &entries) {
+    QJsonArray documents;
+    for (int i = 0; i < entries.size(); ++i)
+        documents.append(QJsonObject{{"source_text", ""},
+                                     {"document", QJsonObject{{"schema_version", 3},
+                                                              {"source", "/x.py"},
+                                                              {"functions", QJsonArray{}}}}});
+    Workspace workspace;
+    QString error;
+    if (!workspace.setSnapshot({{"generation", 1}, {"entries", entries}, {"documents", documents}},
+                               error))
+        qFatal("%s", qPrintable(error));
+    return workspace;
+}
+
+static QJsonObject browserEntry(const QString &key, const QString &source, int doc,
+                                const QJsonArray &functions = {}) {
+    return {{"key", key}, {"source", source}, {"doc", doc}, {"functions", functions}};
+}
+
+// The labels under parent in the browser's tree, in display order.
+static QStringList labels(const QAbstractItemModel *model, const QModelIndex &parent = {}) {
+    QStringList result;
+    for (int row = 0; row < model->rowCount(parent); ++row)
+        result.append(model->index(row, 0, parent).data().toString());
+    return result;
+}
+
+static QModelIndex child(const QAbstractItemModel *model, const QModelIndex &parent,
+                         const QString &label) {
+    for (int row = 0; row < model->rowCount(parent); ++row) {
+        if (model->index(row, 0, parent).data().toString() == label)
+            return model->index(row, 0, parent);
+    }
+    return {};
 }
 
 class WidgetsTest : public QObject {
@@ -66,6 +106,146 @@ private slots:
         QCOMPARE(charts.size(), 1);
         QVERIFY(files.isEmpty());
         QCOMPARE(tree->currentIndex().data().toString(), QString("g"));
+    }
+    void foldersComeFromKeysAndFilesShowTheirSourceName() {
+        ChartBrowser browser;
+        browser.setWorkspace(browserWorkspace({
+            browserEntry("top", "/src/top.py", 0),
+            browserEntry("pkg/sub/io", "/src/pkg/sub/io.py", 1),
+            browserEntry("pkg/app", "C:\\src\\pkg\\app.py", 2),
+            browserEntry("other/x", "/src/other/x.py", 3),
+        }));
+        const auto *model = browser.findChild<QTreeView *>()->model();
+        QCOMPARE(labels(model), QStringList({"Call graph", "pkg", "other", "top.py"}));
+        const auto pkg = child(model, {}, "pkg");
+        QCOMPARE(labels(model, pkg), QStringList({"sub", "app.py"}));
+        QCOMPARE(labels(model, child(model, pkg, "sub")), QStringList({"io.py"}));
+        QCOMPARE(child(model, pkg, "sub").data(Qt::ToolTipRole).toString(), QString("pkg/sub"));
+    }
+    void chartsAreSortedByLineWithTheModuleLast() {
+        const auto span = [](const QString &name, int line) {
+            return QJsonObject{{"qualname", name}, {"line", line}, {"end_line", line + 1}};
+        };
+        auto entry = browserEntry("a", "/a.py", 0, {span("late", 30), span("early", 2)});
+        entry["has_module"] = true;
+        entry["skipped"] = QJsonArray{
+            QJsonObject{{"qualname", "broken"}, {"line", 10}, {"message", "invalid syntax"}}};
+        auto empty = browserEntry("e", "/e.py", 1);
+        empty["empty"] = true;
+        ChartBrowser browser;
+        browser.setWorkspace(browserWorkspace({entry, empty}));
+        const auto *model = browser.findChild<QTreeView *>()->model();
+        const auto file = child(model, {}, "a.py");
+        QCOMPARE(labels(model, file),
+                 QStringList({"early", "broken (skipped)", "late", "<module>"}));
+        QCOMPARE(child(model, file, "broken (skipped)").data(Qt::ToolTipRole).toString(),
+                 QString("invalid syntax"));
+        const auto emptyFile = child(model, {}, "e.py");
+        QVERIFY(emptyFile.data(Qt::ToolTipRole).toString().contains("/e.py"));
+        QCOMPARE(emptyFile.data(Qt::ForegroundRole).value<QBrush>().color(),
+                 browser.palette().color(QPalette::Disabled, QPalette::Text));
+        QVERIFY(!file.data(Qt::ForegroundRole).isValid());
+    }
+    void collapsedFoldersAndFilesSurviveRefreshAndSearch() {
+        const QJsonArray functions{QJsonObject{{"qualname", "f"}, {"line", 1}}};
+        const QJsonArray entries{browserEntry("pkg/a", "/pkg/a.py", 0, functions),
+                                 browserEntry("pkg/b", "/pkg/b.py", 1, functions),
+                                 browserEntry("c", "/c.py", 2, functions)};
+        ChartBrowser browser;
+        browser.show();
+        browser.setWorkspace(browserWorkspace(entries));
+        auto *tree = browser.findChild<QTreeView *>();
+        auto *search = browser.findChild<QLineEdit *>();
+        const auto *model = tree->model();
+        const auto pkg = [&] { return child(model, {}, "pkg"); };
+        const auto c = [&] { return child(model, {}, "c.py"); };
+        const auto b = [&] { return child(model, pkg(), "b.py"); };
+        QVERIFY(tree->isExpanded(pkg()) && tree->isExpanded(c()) && tree->isExpanded(b()));
+        tree->collapse(pkg());
+        tree->collapse(c());
+        tree->collapse(b());
+
+        browser.setWorkspace(browserWorkspace(entries));
+        QVERIFY(!tree->isExpanded(pkg()));
+        QVERIFY(!tree->isExpanded(c()));
+        QVERIFY(!tree->isExpanded(b()));
+        QVERIFY(tree->isExpanded(child(model, pkg(), "a.py")));
+
+        // A search shows every match; clearing it brings back what was collapsed.
+        search->setText("f");
+        QVERIFY(tree->isExpanded(pkg()) && tree->isExpanded(c()) && tree->isExpanded(b()));
+        search->clear();
+        QVERIFY(!tree->isExpanded(pkg()));
+        QVERIFY(!tree->isExpanded(c()));
+        QVERIFY(!tree->isExpanded(b()));
+
+        tree->expand(pkg());
+        browser.setWorkspace(browserWorkspace(entries));
+        QVERIFY(tree->isExpanded(pkg()));
+        QVERIFY(!tree->isExpanded(b()));
+    }
+    void programmaticSelectionFindsNestedChartsAndFiles() {
+        const QJsonArray functions{QJsonObject{{"qualname", "f"}, {"line", 1}}};
+        auto nested = browserEntry("pkg/sub/a", "/pkg/sub/a.py", 0, functions);
+        nested["skipped"] =
+            QJsonArray{QJsonObject{{"qualname", "bad"}, {"line", 5}, {"message", "x"}}};
+        ChartBrowser browser;
+        browser.setWorkspace(browserWorkspace({nested}));
+        const auto *tree = browser.findChild<QTreeView *>();
+        QSignalSpy charts(&browser, &ChartBrowser::chartSelected);
+        QSignalSpy files(&browser, &ChartBrowser::fileSelected);
+        browser.selectChart({0, "f"});
+        QCOMPARE(tree->currentIndex().data().toString(), QString("f"));
+        QCOMPARE(tree->currentIndex().parent().data().toString(), QString("a.py"));
+        browser.selectFile({"/pkg/sub/a.py", "bad"});
+        QCOMPARE(tree->currentIndex().data().toString(), QString("bad (skipped)"));
+        browser.selectFile({"/pkg/sub/a.py", {}});
+        QCOMPARE(tree->currentIndex().data().toString(), QString("a.py"));
+        QVERIFY(charts.isEmpty());
+        QVERIFY(files.isEmpty());
+    }
+    void selectingAChartKeepsItsCollapsedFolderCollapsed() {
+        const QJsonArray functions{QJsonObject{{"qualname", "f"}, {"line", 1}}};
+        const QJsonArray entries{browserEntry("pkg/a", "/pkg/a.py", 0, functions)};
+        ChartBrowser browser;
+        browser.show();
+        browser.setWorkspace(browserWorkspace(entries));
+        auto *tree = browser.findChild<QTreeView *>();
+        const auto pkg = [tree] { return child(tree->model(), {}, "pkg"); };
+        tree->collapse(pkg());
+        // As after every refresh: the tree is rebuilt, then the open chart is selected again.
+        for (int refresh = 0; refresh < 2; ++refresh) {
+            browser.setWorkspace(browserWorkspace(entries));
+            browser.selectChart({0, "f"});
+            QVERIFY(!tree->isExpanded(pkg()));
+            QCOMPARE(tree->currentIndex().data().toString(), QString("f"));
+        }
+    }
+    void collapsedRowsAreForgottenWhenTheyLeaveTheWorkspace() {
+        const QJsonArray functions{QJsonObject{{"qualname", "f"}, {"line", 1}}};
+        const QJsonArray entries{browserEntry("src/a", "/one/src/a.py", 0, functions)};
+        ChartBrowser browser;
+        browser.show();
+        browser.setWorkspace(browserWorkspace(entries));
+        auto *tree = browser.findChild<QTreeView *>();
+        tree->collapse(child(tree->model(), {}, "src"));
+        // Opening other paths starts from an empty workspace.
+        browser.setWorkspace(Workspace{});
+        browser.setWorkspace(
+            browserWorkspace({browserEntry("src/b", "/two/src/b.py", 0, functions)}));
+        QVERIFY(tree->isExpanded(child(tree->model(), {}, "src")));
+    }
+    void filesThatFailedToReadShowTheirError() {
+        auto failed = browserEntry("bad", "/bad.py", 0);
+        failed["doc"] = QJsonValue::Null;
+        failed["error"] = "cannot decode";
+        ChartBrowser browser;
+        browser.setWorkspace(browserWorkspace({failed}));
+        const auto file = child(browser.findChild<QTreeView *>()->model(), {}, "bad.py");
+        QCOMPARE(file.data(Qt::ToolTipRole).toString(), QString("/bad.py\ncannot decode"));
+        const auto image = [](const QIcon &icon) { return icon.pixmap(16, 16).toImage(); };
+        QCOMPARE(image(file.data(Qt::DecorationRole).value<QIcon>()),
+                 image(browser.style()->standardIcon(QStyle::SP_MessageBoxWarning)));
     }
     void extensionlessFilesHaveNoTrailingDot() {
         Workspace workspace;

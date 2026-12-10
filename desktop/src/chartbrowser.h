@@ -2,11 +2,15 @@
 
 #include "workspace.h"
 
+#include <QSet>
 #include <QWidget>
+
+#include <functional>
 
 class QLineEdit;
 class QModelIndex;
 class QTreeView;
+class QStandardItem;
 class QStandardItemModel;
 class QSortFilterProxyModel;
 
@@ -27,12 +31,21 @@ signals:
 private:
     // Programmatic selection updates the view (repaint, scroll) without emitting navigation.
     void setCurrent(const QModelIndex &index);
+    // Whether every parent of index is expanded.
+    bool revealed(const QModelIndex &index) const;
+    // The first item, depth first, that matches; nullptr if none does.
+    QStandardItem *find(const std::function<bool(const QStandardItem &)> &matches) const;
+    // Expands every row while searching, else every row the user has not collapsed.
+    void applyExpansion();
+    void recordExpansion(const QModelIndex &index, bool expanded);
 
     QLineEdit *m_search;
     QTreeView *m_tree;
     QStandardItemModel *m_model;
     QSortFilterProxyModel *m_filter;
+    QSet<QString> m_collapsed; // ChartTreeRole::Expansion of the rows the user collapsed.
     bool m_syncing = false;
+    bool m_restoring = false;
 };
 
 } // namespace flowcharts
