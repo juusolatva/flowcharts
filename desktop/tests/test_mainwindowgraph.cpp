@@ -6,7 +6,9 @@
 #include <QDockWidget>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
+#include <QLabel>
 #include <QPlainTextEdit>
+#include <QSignalSpy>
 #include <QtTest>
 
 #include <algorithm>
@@ -22,6 +24,10 @@ bool hasNode(const GraphView &view, const QString &id) {
     const auto items = view.scene()->items();
     return std::any_of(items.cbegin(), items.cend(),
                        [&id](const QGraphicsItem *item) { return item->data(0).toString() == id; });
+}
+
+QString engineStatus(const MainWindow &window) {
+    return window.findChild<QLabel *>("engineStatus")->text();
 }
 
 QString diagnostics(const MainWindow &window) {
@@ -58,30 +64,34 @@ private slots:
         QCOMPARE(graph->transform(), fitted);
     }
     void graphsOfAnotherGenerationAreDropped() {
-        MainWindow window(fakeEngine(), {"--graph-layout", "--graph-generation=99"});
+        // The answer takes longer than the 500 ms after which the status reads "Working…", so
+        // "Ready" afterwards means the window has handled it.
+        MainWindow window(fakeEngine(),
+                          {"--graph-layout", "--graph-generation=99", "--graph-delay=800"});
         window.show();
-        const auto *graph = window.findChild<GraphView *>();
+        auto *graph = window.findChild<GraphView *>();
+        QSignalSpy drawn(graph, &GraphView::nodeSelected); // emitted by every drawn graph
         window.openPaths({"/project"});
         QTRY_COMPARE(window.windowTitle(), CallGraphTitle);
-        QTest::qWait(500); // the fake engine answers at once
+        QTRY_COMPARE(engineStatus(window), QString("Working…"));
+        QTRY_COMPARE(engineStatus(window), QString("Ready"));
+        QVERIFY(drawn.isEmpty());
         QCOMPARE(graph->message(), LayingOut);
-        QVERIFY(!hasNode(*graph, "callgraph"));
         QVERIFY(diagnostics(window).isEmpty());
     }
     void answersToReplacedGraphRequestsAreDropped() {
         MainWindow window(fakeEngine(), {"--graph-layout", "--graph-delay=1000", "--with-chart"});
         window.show();
-        const auto *graph = window.findChild<GraphView *>();
+        auto *graph = window.findChild<GraphView *>();
         auto *browser = window.findChild<ChartBrowser *>();
+        QSignalSpy drawn(graph, &GraphView::nodeSelected); // emitted by every drawn graph
         window.openPaths({"/project"});
         QTRY_COMPARE(window.windowTitle(), CallGraphTitle);
         emit browser->chartSelected(0, "f"); // while the call graph's layout is on its way
         QCOMPARE(window.windowTitle(), QString("f — /a.py — Flowcharts"));
-        QTest::qWait(1500); // the call graph's answer arrives after about 1 s, f's after 2 s
-        QVERIFY(!hasNode(*graph, "callgraph"));
-        QCOMPARE(graph->message(), LayingOut);
+        // The engine answers in order, so once f is drawn the call graph's answer was handled.
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(*graph, "f"), 5000);
-        QVERIFY(!hasNode(*graph, "callgraph"));
+        QCOMPARE(drawn.size(), 1);
     }
     void failedGraphShowsTheEngineMessage() {
         MainWindow window(fakeEngine(), {"--graph-fails"});
