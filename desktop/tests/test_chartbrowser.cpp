@@ -30,6 +30,18 @@ private slots:
         QCOMPARE(labels(model, child(model, pkg, "sub")), QStringList({"io.py"}));
         QCOMPARE(child(model, pkg, "sub").data(Qt::ToolTipRole).toString(), plain("pkg/sub"));
     }
+    void filesKeepTheOrderTheyArriveIn() {
+        ChartBrowser browser;
+        browser.setWorkspace(browserWorkspace({
+            browserEntry("b", "/src/b.py", 0),
+            browserEntry("a", "/src/a.py", 1),
+            browserEntry("pkg/z", "/src/pkg/z.py", 2),
+            browserEntry("pkg/y", "/src/pkg/y.py", 3),
+        }));
+        const auto *model = browser.findChild<QTreeView *>()->model();
+        QCOMPARE(labels(model), QStringList({"Call graph", "pkg", "b.py", "a.py"}));
+        QCOMPARE(labels(model, child(model, {}, "pkg")), QStringList({"z.py", "y.py"}));
+    }
     void chartsAreSortedByLineWithTheModuleLast() {
         const auto span = [](const QString &name, int line) {
             return QJsonObject{{"qualname", name}, {"line", line}, {"end_line", line + 1}};

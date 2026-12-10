@@ -99,6 +99,22 @@ private slots:
         QCOMPARE(workspace.nodeTooltip({}, "0#f"), QString("Double-click to open f"));
         QVERIFY(workspace.nodeTooltip({}, "9#f").isEmpty());
     }
+    void callGraphModuleNodesOpenTheModuleChart() {
+        // The call graph draws a module chart as the node "<document>#<module>".
+        auto scripted = document("/s.py", "s", {});
+        auto inner = scripted["document"].toObject();
+        inner["module"] = QJsonObject{{"qualname", "<module>"}};
+        scripted["document"] = inner;
+        Workspace workspace;
+        QString error;
+        QVERIFY(
+            workspace.setSnapshot({{"generation", 1},
+                                   {"entries", QJsonArray{}},
+                                   {"documents", QJsonArray{document("/a.py", "a", {}), scripted}}},
+                                  error));
+        QVERIFY(workspace.target({}, "1#<module>") == ChartRef(1, "<module>"));
+        QVERIFY(!workspace.target({}, "0#<module>").has_value()); // a.py has no module chart
+    }
 };
 QTEST_MAIN(WorkspaceCallsTest)
 #include "test_workspacecalls.moc"

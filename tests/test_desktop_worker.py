@@ -1,5 +1,6 @@
 """The native GUI talks to an engine through a versioned, browser-independent protocol."""
 
+import dataclasses
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import pytest
 from pyflowcharts.desktop import worker
 from pyflowcharts.desktop.worker import Session, serve
 from pyflowcharts.ir import SCHEMA_VERSION
+from pyflowcharts.serialize import from_json
 
 
 def request(session, method, **params):
@@ -40,6 +42,17 @@ def test_open_reuses_ir_and_decoded_source(tmp_path):
     assert document["document"]["module"]["qualname"] == "<module>"
     assert document["source_text"] == path.read_text(encoding="utf-8")
     assert snapshot["edges"]
+
+
+def test_snapshot_documents_round_trip_through_from_json(tmp_path):
+    # The GUI reads the documented JSON shape; asdict must keep matching from_json.
+    text = (
+        "import os\n\n\ndef f(x):\n    for i in x:\n        os.getcwd()\n    return 1\n\n\nf(1)\n"
+    )
+    _, _, snapshot = open_file(tmp_path, text)
+    document = snapshot["documents"][0]["document"]
+    assert document["module"] is not None
+    assert dataclasses.asdict(from_json(json.dumps(document))) == document
 
 
 def test_source_uses_frontend_decoding_not_utf8_assumptions(tmp_path):
@@ -287,8 +300,16 @@ def test_real_layout_includes_native_drawing_geometry(tmp_path):
         assert "B" not in {op["op"] for op in edge["_draw_"]}
 
 
-@pytest.mark.parametrize("failure", ["missing", "timeout", "exit", "invalid_json"])
-def test_layout_process_errors_are_actionable(monkeypatch, failure):
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        ("missing", "Install Graphviz and make sure dot is on PATH"),
+        ("timeout", "rendering took longer than 30 s"),
+        ("exit", "bad graph"),
+        ("invalid_json", "Graphviz returned invalid JSON layout data"),
+    ],
+)
+def test_layout_process_errors_are_actionable(monkeypatch, failure, message):
     from pyflowcharts.desktop.layout import LayoutError, graphviz_layout
 
     def run(*args, **kwargs):
@@ -303,8 +324,20 @@ def test_layout_process_errors_are_actionable(monkeypatch, failure):
         return subprocess.CompletedProcess([], 0, b"not json", b"")
 
     monkeypatch.setattr(subprocess, "run", run)
-    with pytest.raises(LayoutError):
+    with pytest.raises(LayoutError, match=message):
         graphviz_layout("digraph {}", dot="custom-dot")
+
+
+def test_missing_graphviz_is_a_layout_error_for_each_request(tmp_path):
+    from pyflowcharts.desktop.layout import graphviz_layout
+
+    missing = tmp_path / "no-such-dot"
+    session, _, _ = open_file(tmp_path, layout=lambda dot: graphviz_layout(dot, dot=str(missing)))
+    params = {"generation": 1, "document": 0, "qualname": "f"}
+    for _ in range(2):  # a failed layout is not cached
+        error = request(session, "graph", **params)["error"]
+        assert error["code"] == "layout_error"
+        assert "Install Graphviz" in error["message"]
 
 
 def test_version_one_is_unsupported() -> None:

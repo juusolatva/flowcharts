@@ -154,6 +154,21 @@ private slots:
         QTest::keyClicks(search, "PKG/A");
         QCOMPARE(highlighted(*tree), QString("a.py/f"));
     }
+    void moduleChartsAreSearchable() {
+        auto entry = browserEntry("a", "/p/a.py", 0, {QJsonObject{{"qualname", "f"}, {"line", 1}}});
+        entry["has_module"] = true;
+        ChartBrowser browser;
+        browser.setWorkspace(browserWorkspace({entry}));
+        auto *search = browser.findChild<QLineEdit *>();
+        const auto *tree = browser.findChild<QTreeView *>();
+        QSignalSpy charts(&browser, &ChartBrowser::chartSelected);
+        QTest::keyClicks(search, "<mod");
+        QCOMPARE(highlighted(*tree), QString("a.py/<module>"));
+        QTest::keyClick(search, Qt::Key_Return);
+        QCOMPARE(charts.size(), 1);
+        QCOMPARE(charts[0][0].toInt(), 0);
+        QCOMPARE(charts[0][1].toString(), QString("<module>"));
+    }
 };
 QTEST_MAIN(ChartSearchTest)
 #include "test_chartsearch.moc"
