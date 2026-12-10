@@ -10,7 +10,7 @@ struct ChartSettings {
     bool variables = false;
     bool parameters = true;
     bool returns = true;
-    bool module = true;
+    bool moduleChart = true;
     int maxLabel = 60;
     QStringList exclude;
 
@@ -21,8 +21,8 @@ struct ChartSettings {
 
     friend bool operator==(const ChartSettings &a, const ChartSettings &b) {
         return a.variables == b.variables && a.parameters == b.parameters &&
-               a.returns == b.returns && a.module == b.module && a.maxLabel == b.maxLabel &&
-               a.exclude == b.exclude;
+               a.returns == b.returns && a.moduleChart == b.moduleChart &&
+               a.maxLabel == b.maxLabel && a.exclude == b.exclude;
     }
 };
 

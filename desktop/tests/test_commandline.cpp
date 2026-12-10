@@ -81,7 +81,7 @@ private slots:
         expected.variables = true;
         expected.parameters = false;
         expected.returns = false;
-        expected.module = false;
+        expected.moduleChart = false;
         expected.maxLabel = 25;
         expected.exclude = {"tests/", "*.pyi"};
         QVERIFY(options.settings == expected);

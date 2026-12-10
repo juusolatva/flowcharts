@@ -152,7 +152,7 @@ private slots:
         QTRY_VERIFY(text->toPlainText().contains(R"("show_module":false)"));
         QVERIFY(text->toPlainText().contains(R"("show_variables":true)"));
         QVERIFY(text->toPlainText().contains(R"("exclude":["tests/"])"));
-        QVERIFY(!window.chartSettings().module);
+        QVERIFY(!window.chartSettings().moduleChart);
         // Settings given in code update the menu too.
         settings.returns = false;
         window.setChartSettings(settings);
@@ -168,16 +168,16 @@ private slots:
             window.findChild<QDockWidget *>("diagnosticsDock")->findChild<QPlainTextEdit *>();
         window.openPaths({"/project"});
         QTRY_VERIFY(text->toPlainText().contains("generation 1: "));
-        auto *module = window.findChild<QAction *>("showModule");
-        QVERIFY(module);
-        module->trigger();
-        QVERIFY(!window.chartSettings().module);
+        auto *moduleAction = window.findChild<QAction *>("showModule");
+        QVERIFY(moduleAction);
+        moduleAction->trigger();
+        QVERIFY(!window.chartSettings().moduleChart);
         // An earlier open may have changed the engine before this one failed, so the window
         // asks for the settings on screen again and the menu shows them.
         QTRY_VERIFY(text->toPlainText().contains("generation 2: "));
         QVERIFY(text->toPlainText().contains(R"("show_module":true)"));
-        QVERIFY(window.chartSettings().module);
-        QVERIFY(module->isChecked());
+        QVERIFY(window.chartSettings().moduleChart);
+        QVERIFY(moduleAction->isChecked());
     }
     void failedRetryDoesNotRetryAgain() {
         // The reopen and its retry fail; a third open would succeed.
@@ -192,7 +192,7 @@ private slots:
         QTRY_COMPARE(text->toPlainText().count("open failed"), 2);
         QTest::qWait(300);
         QVERIFY(!text->toPlainText().contains("generation 2: "));
-        QVERIFY(window.chartSettings().module);
+        QVERIFY(window.chartSettings().moduleChart);
     }
     void failedFirstOpenKeepsTheRequestedChartOptions() {
         MainWindow window(fakeEngine(), {"--open-fails"});
@@ -212,12 +212,9 @@ private slots:
             window.findChild<QDockWidget *>("diagnosticsDock")->findChild<QPlainTextEdit *>();
         window.openPaths({"/project"});
         QTRY_VERIFY(text->toPlainText().contains(R"("max_label_length":60)"));
-        QAction *action = nullptr;
-        for (auto *candidate : window.findChildren<QAction *>()) {
-            if (candidate->objectName() == "maxLabelLength")
-                action = candidate;
-        }
-        QVERIFY(action);
+        auto *action = window.findChild<QAction *>("maxLabelLength");
+        if (!action)
+            QFAIL("no max label length action");
         QVERIFY(action->text().contains("(60)"));
         // Answers the modal dialog the action opens.
         const auto answer = [](bool accept, int value) {

@@ -33,7 +33,7 @@ ChartSettings chartSettings(const QCommandLineParser &parser, QString &error) {
     settings.variables = parser.isSet("variables");
     settings.parameters = !parser.isSet("no-parameters");
     settings.returns = !parser.isSet("no-returns");
-    settings.module = !parser.isSet("no-module");
+    settings.moduleChart = !parser.isSet("no-module");
     if (parser.isSet("max-label")) {
         bool ok = false;
         settings.maxLabel = parser.value("max-label").toInt(&ok);

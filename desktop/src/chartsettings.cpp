@@ -8,7 +8,7 @@ QJsonObject ChartSettings::options() const {
     return {{"show_variables", variables},
             {"show_parameters", parameters},
             {"show_returns", returns},
-            {"show_module", module},
+            {"show_module", moduleChart},
             {"max_label_length", maxLabel}};
 }
 

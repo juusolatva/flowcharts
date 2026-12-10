@@ -207,7 +207,7 @@ def _open_options(params: dict[str, Any]) -> ChartOptions:
         raise ProtocolError("invalid_request", f"Unknown options: {', '.join(sorted(unknown))}")
     for key, value in given.items():
         _check_option(key, value)
-    return dataclasses.replace(ChartOptions(), **given)
+    return ChartOptions(**given)
 
 
 def _chart_key(params: dict[str, Any]) -> tuple[int | None, str]:

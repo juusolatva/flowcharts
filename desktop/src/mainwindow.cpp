@@ -201,8 +201,8 @@ void MainWindow::buildChartOptionsMenu(QMenu *view) {
         addChartOption(menu, "showParameters", "Show &parameters", &ChartSettings::parameters);
     m_chartOptions.returns =
         addChartOption(menu, "showReturns", "Show &returns", &ChartSettings::returns);
-    m_chartOptions.module =
-        addChartOption(menu, "showModule", "&Module chart", &ChartSettings::module);
+    m_chartOptions.moduleChart =
+        addChartOption(menu, "showModule", "&Module chart", &ChartSettings::moduleChart);
     menu->addSeparator();
     m_chartOptions.maxLabel = menu->addAction("Max &label length…", this, &MainWindow::askMaxLabel);
     m_chartOptions.maxLabel->setObjectName("maxLabelLength");
@@ -227,7 +227,7 @@ void MainWindow::ChartOptions::syncActions() const {
     variables->setChecked(settings.variables);
     parameters->setChecked(settings.parameters);
     returns->setChecked(settings.returns);
-    module->setChecked(settings.module);
+    moduleChart->setChecked(settings.moduleChart);
     maxLabel->setText(QString("Max &label length (%1)…").arg(settings.maxLabel));
 }
 

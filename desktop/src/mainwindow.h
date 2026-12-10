@@ -69,7 +69,7 @@ private:
         QAction *variables = nullptr;
         QAction *parameters = nullptr;
         QAction *returns = nullptr;
-        QAction *module = nullptr;
+        QAction *moduleChart = nullptr;
         QAction *maxLabel = nullptr;
         void syncActions() const;
         // Goes back to the settings on screen; false if they are the ones requested.

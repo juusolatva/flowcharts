@@ -320,13 +320,13 @@ private slots:
         browser->chartSelected(0, "caller");
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "caller#start"), 10000);
 
-        QAction *module = nullptr;
+        QAction *moduleAction = nullptr;
         for (auto *action : window.findChildren<QAction *>()) {
             if (action->objectName() == "showModule")
-                module = action;
+                moduleAction = action;
         }
-        QVERIFY(module && module->isChecked());
-        module->trigger();
+        QVERIFY(moduleAction && moduleAction->isChecked());
+        moduleAction->trigger();
         QTRY_COMPARE_WITH_TIMEOUT(tree->model()->rowCount(tree->model()->index(1, 0)), 1, 10000);
         QCOMPARE(tree->model()->index(0, 0, tree->model()->index(1, 0)).data().toString(),
                  QString("caller"));
