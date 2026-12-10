@@ -8,7 +8,7 @@ from pyflowcharts.backends.dot_runner import DotFailed, DotNotFound
 from pyflowcharts.calls import link
 from pyflowcharts.frontends.python import PythonFrontend
 from pyflowcharts.ir import ChartOptions
-from pyflowcharts.output import Writer
+from pyflowcharts.output import Writer, graphviz_missing
 
 
 def parse(text: str):
@@ -303,3 +303,37 @@ def test_graphviz_warnings_name_the_picture(tmp_path, monkeypatch, capsys):
         capsys.readouterr().err == f"warning: {tmp_path / 'm' / 'f.png'}: Warning: scaling by 0.5\n"
     )
     assert files(tmp_path) == {"m/f.png"}
+
+
+def test_text_outputs_use_lf_line_endings_on_every_platform(tmp_path, monkeypatch):
+    # Text mode on Windows writes "\n" as "\r\n"; simulate that, so the check also runs here.
+    real_fdopen = os.fdopen
+
+    def windows_fdopen(fd, mode="r", *args, **kwargs):
+        if "b" not in mode:
+            kwargs.setdefault("newline", "\r\n")
+        return real_fdopen(fd, mode, *args, **kwargs)
+
+    monkeypatch.setattr("pyflowcharts.output.os.fdopen", windows_fdopen)
+    Writer(tmp_path, ["json", "dot", "mermaid"]).write(
+        parse("def f(): pass\nmain()\n"), PurePosixPath("t")
+    )
+    written = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert len(written) == 5
+    for path in written:
+        assert b"\r" not in path.read_bytes(), path.name
+
+
+@pytest.mark.parametrize(
+    ("platform", "hint"),
+    [
+        ("linux", "e.g. 'sudo apt install graphviz'"),
+        ("darwin", "e.g. 'brew install graphviz'"),
+        ("win32", "from https://graphviz.org/download/, with its bin folder on PATH"),
+    ],
+)
+def test_missing_graphviz_hint_suits_the_platform(platform, hint):
+    assert graphviz_missing(platform) == (
+        f"error: Graphviz 'dot' executable not found; install Graphviz ({hint}) "
+        "or use --format json dot mermaid"
+    )

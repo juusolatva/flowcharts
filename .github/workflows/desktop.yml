@@ -84,10 +84,12 @@ jobs:
             build/desktop/test-*.txt
           retention-days: 7
 
+      # Plus the output line endings, which only Windows text mode would change.
       - name: Test worker protocol and transport
         run: >-
           uv run --locked --no-build --no-sync
-          pytest tests/test_desktop_worker.py tests/test_desktop_transport.py -q
+          pytest tests/test_desktop_worker.py tests/test_desktop_transport.py
+          "tests/test_output.py::test_text_outputs_use_lf_line_endings_on_every_platform" -q
 
   package:
     name: Package (${{ matrix.os }})

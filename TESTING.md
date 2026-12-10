@@ -392,7 +392,7 @@ so that old files do not hide missing ones.
 | CLI-13 | Paste `out/demo/f.mmd` into <https://mermaid.live> | Renders; starts with `flowchart TD`; characters such as `>` appear correctly (they are written as `#62;`) | | |
 | CLI-14 | Inspect `out/demo.json` | Keys `source`, `language`, `functions`, `module_name`, `module`, `schema_version` (3). Each call lists `candidates` and a `target`; `util()` in `f` targets `helper`'s `util` | | |
 | CLI-15 | Run CLI-10 twice into `out` and `out2`; compare with `diff -r out out2`, or in PowerShell: `$h = { param($d) $r = (Resolve-Path $d).Path; Get-ChildItem -Recurse -File $d \| % { '{0} {1}' -f [IO.Path]::GetRelativePath($r, $_.FullName), (Get-FileHash $_).Hash } }; Compare-Object (& $h out) (& $h out2)` (no output means identical; PowerShell 7) | JSON, DOT and Mermaid are byte-identical between runs (PNG/SVG may differ only if Graphviz is not deterministic) | | |
-| CLI-16 | Compare `out/demo/f.dot` and `f.mmd` from Linux and Windows (`sha256sum` / `Get-FileHash`) | **Record.** The project promises deterministic output; see [Q-1](#8-open-questions-to-confirm) about CRLF line endings on Windows | | |
+| CLI-16 | Compare `out/demo/f.dot` and `f.mmd` from Linux and Windows (`sha256sum` / `Get-FileHash`) | Identical: text outputs use LF line endings on every platform | | |
 | CLI-17 | `pfc demo -f png -f json` | Only JSON is written: `-f` is not cumulative, the last one wins (unlike `--function` and `--exclude`) | | |
 | CLI-18 | `pfc demo -f gif` | `invalid choice: 'gif' (choose from 'json', 'dot', 'svg', 'png', 'mermaid')`, exit 2 | | |
 | CLI-19 | `pfc demo/demo.py -o out/deeper/still` | Parent directories are created | | |
@@ -468,7 +468,7 @@ so that old files do not hide missing ones.
 
 | ID | Steps | Expected | L | W |
 |---|---|---|---|---|
-| CLI-100 ★ | Hide Graphviz. Linux: `mkdir -p /tmp/nodot && ln -sf "$(command -v uv)" /tmp/nodot/uv && PATH=/tmp/nodot pfc demo -o out`. PowerShell (helpers from 3.4): `Hide-Dot; pfc demo -o out` | `error: Graphviz 'dot' executable not found; install Graphviz (e.g. 'sudo apt install graphviz') or use --format json dot mermaid`, printed once, exit 2. JSON files are written, SVGs are not. (On Windows the hint still names apt; see [Q-7](#8-open-questions-to-confirm).) PowerShell: `Hide-Dot` removes every `PATH` directory that provides `dot.exe` (including a Chocolatey shim directory); open a new terminal afterwards, as the change lasts for the session | | |
+| CLI-100 ★ | Hide Graphviz. Linux: `mkdir -p /tmp/nodot && ln -sf "$(command -v uv)" /tmp/nodot/uv && PATH=/tmp/nodot pfc demo -o out`. PowerShell (helpers from 3.4): `Hide-Dot; pfc demo -o out` | `error: Graphviz 'dot' executable not found; install Graphviz (e.g. 'sudo apt install graphviz') or use --format json dot mermaid` (Windows: `install Graphviz (from https://graphviz.org/download/, with its bin folder on PATH)`), printed once, exit 2. JSON files are written, SVGs are not. PowerShell: `Hide-Dot` removes every `PATH` directory that provides `dot.exe` (including a Chocolatey shim directory); open a new terminal afterwards, as the change lasts for the session | | |
 | CLI-101 | Same, with `-f json dot mermaid` | Exit 0, no message | | |
 | CLI-102 | Same as CLI-100, plus `errors/syntax.py` | Exit 1: errors outrank the missing-Graphviz code 2 | | |
 | CLI-103 | Linux: put a fake `dot` first on `PATH`: `mkdir -p /tmp/fakedot && printf '#!/bin/sh\necho boom >&2\nexit 3\n' > /tmp/fakedot/dot && chmod +x /tmp/fakedot/dot && PATH=/tmp/fakedot:$PATH pfc demo -o out` | `error: cannot render out/…svg: boom` for each picture, text formats still written, exit 1 | | – |
@@ -620,7 +620,7 @@ Fake engines are in `fixtures/engines/`. Start them with
 | APP-112 | `exit_early.py` | `The analysis engine exited (code 3).` followed by `fake engine: giving up`; status `Engine disconnected`. The graph area stays at `Analysing source files…` (seen on Linux; [Q-3](#8-open-questions-to-confirm)) | | |
 | APP-113 | `garbage.py` | `Invalid JSON response from engine: …`; engine disconnected | | |
 | APP-114 | `old_protocol.py` | `Incompatible engine protocol; this GUI requires protocol version 2` | | |
-| APP-115 | `hang.py` | **Record.** The status goes to `Working…` and the graph area stays at `Analysing source files…`; nothing times out ([Q-2](#8-open-questions-to-confirm)). File → Restart analysis engine and Quit must still work | | |
+| APP-115 | `hang.py` | **Record.** The status goes to `Working…` and the graph area stays at `Analysing source files…`; nothing times out, by design (`docs/desktop-protocol.md`: `open` and `refresh` have no client deadline). File → Restart analysis engine and Quit must still work | | |
 | APP-116 | With the real engine running, kill it (Linux `pkill -f pyflowcharts.desktop`, package `pkill -f flowcharts-engine`; Windows: Task Manager → end `python.exe` or `flowcharts-engine.exe`) | Within a second: `Engine disconnected`; Diagnostics `The analysis engine exited (code N).` or `The analysis engine crashed.` with its last error output. Charts already drawn stay visible | | |
 | APP-117 | After APP-116: File → Restart analysis engine | The workspace is cleared, the engine starts again, the same paths are reopened (showing the call graph, as after Reload) and the status returns to `Ready` | | |
 | APP-118 | Click quickly through many charts in the tree | Only the last one is drawn; no stale charts flash, no errors | | |
@@ -701,15 +701,18 @@ and report them.
 
 | ID | Question | Where it shows |
 |---|---|---|
-| Q-1 | `output.py` writes text outputs in text mode without `newline=""`. On Windows, JSON, DOT and Mermaid files probably get CRLF line endings, so they would differ from the Linux files although output is meant to be deterministic | CLI-16 |
-| Q-2 | The desktop app's 120 s watchdog is armed when the engine starts but stopped when the first request is sent; afterwards only graph requests are covered. An engine that never answers `open` or `refresh` leaves the app at `Working…` forever. `docs/desktop-protocol.md` says the watchdog covers engine startup | APP-115 |
 | Q-3 | After a fatal engine error the graph area keeps its previous text (for example `Analysing source files…`); the error is only in Diagnostics and the status bar | APP-112 |
 | Q-4 | Live refresh relies partly on `st_ctime` as the inode change time. On Windows it is the creation time, so a same-size edit with a restored timestamp may go unnoticed until Reload (Python has deprecated this meaning of `st_ctime` on Windows, so record the Python version) | APP-98 |
 | Q-5 | Directory walks skip symlinked directories, but a Windows junction is not a symlink to `Path.is_symlink()`. A junction in a walked tree may be descended, and one pointing at an ancestor may loop | CLI-61 |
 | Q-6 | A chain of about 400 `elif` branches is refused as "too deeply nested". The README's size section mentions only the node/edge limits | CLI-73 |
-| Q-7 | The missing-Graphviz message suggests `sudo apt install graphviz` on every platform, and the README gives no Windows install command | CLI-100 |
 | Q-8 | `flowcharts-desktop.exe` is a GUI program: where do `--help`, `--version` and Qt's parse errors go on Windows? The package README says `--help` lists the options | APP-03, APP-06 |
 | Q-9 | A package whose `engine` folder is missing falls back to `uv run --project <path baked in at build time>`; on another machine that path does not exist | PKG-16 |
+
+Resolved since the guide was written: Q-1 (text outputs now use LF line endings on Windows
+too), Q-2 (by design: `open` and `refresh` have no client deadline, because a hung engine
+cannot be told from a slow one; `docs/desktop-protocol.md` now says so precisely) and Q-7 (the
+missing-Graphviz hint suits the platform, and the README has Windows install steps). Their
+tests above describe the current behaviour.
 
 ## 9. Recording results and reporting bugs
 
