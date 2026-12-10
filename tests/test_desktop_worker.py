@@ -7,9 +7,12 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
+from typing import Any
 
 import pytest
 
+from pyflowcharts.desktop import worker
 from pyflowcharts.desktop.worker import Session, serve
 from pyflowcharts.ir import SCHEMA_VERSION
 
@@ -304,7 +307,7 @@ def test_layout_process_errors_are_actionable(monkeypatch, failure):
         graphviz_layout("digraph {}", dot="custom-dot")
 
 
-def test_version_one_is_unsupported():
+def test_version_one_is_unsupported() -> None:
     response = Session().request({"protocol_version": 1, "id": 1, "method": "open"})
     assert response["error"]["code"] == "unsupported_protocol"
     assert "Expected desktop protocol version 2" in response["error"]["message"]
@@ -313,7 +316,7 @@ def test_version_one_is_unsupported():
 LONG_SOURCE = "def f(alpha, beta):\n    total = alpha + beta\n    return total\n\n\nf(1, 2)\n"
 
 
-def labels(snapshot):
+def labels(snapshot: dict[str, Any]) -> list[str]:
     return [
         node["label"]
         for entry in snapshot["documents"]
@@ -323,7 +326,9 @@ def labels(snapshot):
     ]
 
 
-def open_with(tmp_path, text=LONG_SOURCE, **params):
+def open_with(
+    tmp_path: Path, text: str = LONG_SOURCE, **params: Any
+) -> tuple[Session, Path, dict[str, Any]]:
     path = tmp_path / "m.py"
     path.write_text(text, encoding="utf-8")
     session = Session()
@@ -331,52 +336,8 @@ def open_with(tmp_path, text=LONG_SOURCE, **params):
     return session, path, response
 
 
-def test_defaults_apply_without_options_or_exclude(tmp_path):
-    _, _, response = open_with(tmp_path)
-    snapshot = response["result"]["snapshot"]
-    doc = snapshot["documents"][0]["document"]
-    assert doc["module"] is not None
-    assert any("alpha" in label for label in labels(snapshot))
-
-
-def test_show_parameters_false_removes_parameters_from_start_label(tmp_path):
-    _, _, on = open_with(tmp_path)
-    _, _, off = open_with(tmp_path, options={"show_parameters": False})
-    assert any("alpha" in label for label in labels(on["result"]["snapshot"]))
-    assert not any("alpha" in label for label in labels(off["result"]["snapshot"]))
-
-
-def test_show_module_false_drops_the_module_chart(tmp_path):
-    _, _, response = open_with(tmp_path, options={"show_module": False})
-    assert response["result"]["snapshot"]["documents"][0]["document"]["module"] is None
-
-
-def test_show_variables_true_adds_an_assignment_node(tmp_path):
-    _, _, off = open_with(tmp_path)
-    _, _, on = open_with(tmp_path, options={"show_variables": True})
-    before = len(labels(off["result"]["snapshot"]))
-    assert len(labels(on["result"]["snapshot"])) > before
-
-
-def test_max_label_length_truncates_labels(tmp_path):
-    text = "def f():\n    return 'x' * 1\n\n\nf()\n"
-    _, _, response = open_with(tmp_path, text=text, options={"max_label_length": 8})
-    found = labels(response["result"]["snapshot"])
-    assert found
-    assert all(len(label.splitlines()[0]) <= 8 + 1 for label in found if label.splitlines())
-
-
-def test_exclude_skips_matching_files_in_a_directory(tmp_path):
-    (tmp_path / "keep.py").write_text("def a():\n    pass\n", encoding="utf-8")
-    (tmp_path / "skip.py").write_text("def b():\n    pass\n", encoding="utf-8")
-    session = Session()
-    response = request(session, "open", paths=[str(tmp_path)], exclude=["skip.py"])
-    docs = response["result"]["snapshot"]["documents"]
-    assert [d["document"]["source"].rsplit("/", 1)[-1] for d in docs] == ["keep.py"]
-
-
-def test_refresh_keeps_the_options_of_the_last_open(tmp_path):
-    session, path, _ = open_with(tmp_path, options={"show_module": False})
+def edit_and_refresh(session: Session, path: Path) -> dict[str, Any]:
+    """Change the file and return the snapshot of the refresh that notices it."""
     path.write_text(LONG_SOURCE + "\n\nf(3, 4)\n", encoding="utf-8")
     os.utime(path, (1, 1))
     response = request(session, "refresh")
@@ -386,7 +347,72 @@ def test_refresh_keeps_the_options_of_the_last_open(tmp_path):
         time.sleep(0.3)
         response = request(session, "refresh")
     assert response["result"]["changed"]
+    return response["result"]["snapshot"]
+
+
+def test_defaults_apply_without_options_or_exclude(tmp_path: Path) -> None:
+    _, _, response = open_with(tmp_path)
+    snapshot = response["result"]["snapshot"]
+    doc = snapshot["documents"][0]["document"]
+    assert doc["module"] is not None
+    assert any("alpha" in label for label in labels(snapshot))
+
+
+def test_show_parameters_false_removes_parameters_from_start_label(tmp_path: Path) -> None:
+    _, _, on = open_with(tmp_path)
+    _, _, off = open_with(tmp_path, options={"show_parameters": False})
+    assert any("alpha" in label for label in labels(on["result"]["snapshot"]))
+    assert not any("alpha" in label for label in labels(off["result"]["snapshot"]))
+
+
+def test_show_module_false_drops_the_module_chart(tmp_path: Path) -> None:
+    _, _, response = open_with(tmp_path, options={"show_module": False})
     assert response["result"]["snapshot"]["documents"][0]["document"]["module"] is None
+
+
+def test_show_variables_true_adds_an_assignment_node(tmp_path: Path) -> None:
+    _, _, off = open_with(tmp_path)
+    _, _, on = open_with(tmp_path, options={"show_variables": True})
+    before = len(labels(off["result"]["snapshot"]))
+    assert len(labels(on["result"]["snapshot"])) > before
+
+
+def test_max_label_length_truncates_labels(tmp_path: Path) -> None:
+    text = "def f():\n    return 'x' * 1\n\n\nf()\n"
+    _, _, response = open_with(tmp_path, text=text, options={"max_label_length": 8})
+    found = labels(response["result"]["snapshot"])
+    assert any(label.endswith("…") for label in found)
+    assert all(len(line) <= 8 for label in found for line in label.splitlines())
+
+
+def test_exclude_skips_matching_files_in_a_directory(tmp_path: Path) -> None:
+    (tmp_path / "keep.py").write_text("def a():\n    pass\n", encoding="utf-8")
+    (tmp_path / "skip.py").write_text("def b():\n    pass\n", encoding="utf-8")
+    session = Session()
+    response = request(session, "open", paths=[str(tmp_path)], exclude=["skip.py"])
+    docs = response["result"]["snapshot"]["documents"]
+    assert [Path(d["document"]["source"]).name for d in docs] == ["keep.py"]
+
+
+def test_refresh_keeps_the_options_of_the_last_open(tmp_path: Path) -> None:
+    session, path, _ = open_with(tmp_path, options={"show_module": False})
+    assert edit_and_refresh(session, path)["documents"][0]["document"]["module"] is None
+
+
+def test_failed_open_keeps_the_previous_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session, path, _ = open_with(tmp_path, options={"show_module": False})
+
+    def broken(_snapshot: object) -> dict[str, Any]:
+        raise RuntimeError("snapshot failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(worker, "_snapshot", broken)
+        response = request(session, "open", paths=[str(path)])
+    assert response["error"]["code"] == "internal_error"
+    # The refresh still comes from the first open, with its options.
+    assert edit_and_refresh(session, path)["documents"][0]["document"]["module"] is None
 
 
 @pytest.mark.parametrize(
@@ -408,7 +434,7 @@ def test_refresh_keeps_the_options_of_the_last_open(tmp_path):
         {"exclude": ["a\0b"]},
     ],
 )
-def test_invalid_options_and_exclude_are_rejected(tmp_path, params):
+def test_invalid_options_and_exclude_are_rejected(tmp_path: Path, params: dict[str, Any]) -> None:
     _, _, response = open_with(tmp_path, **params)
     assert response["ok"] is False
     assert response["error"]["code"] == "invalid_request"

@@ -95,9 +95,12 @@ class Session:
                 paths = _open_paths(params)
                 exclude = _open_exclude(params)
                 options = _open_options(params)
-                self._workspace = Workspace(paths, exclude, options)
+                workspace = Workspace(paths, exclude, options)
+                # A failed open leaves the previous workspace in place.
+                snapshot = _snapshot(workspace.current())
+                self._workspace = workspace
                 self._cache.clear()
-                return {"snapshot": _snapshot(self._workspace.current())}
+                return {"snapshot": snapshot}
             case "refresh":
                 workspace = self._require_workspace()
                 if not workspace.refresh():

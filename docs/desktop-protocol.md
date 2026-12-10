@@ -89,7 +89,8 @@ in the README: when walking a directory, a pattern without `/` matches names at 
 with `/` matches the path relative to the directory, and a trailing `/` matches directories
 only. A pattern must not be empty after removing trailing `/` and must not contain NUL.
 
-The options and exclusions of the last `open` stay in force for `refresh`.
+The options and exclusions of the last successful `open` stay in force for `refresh`. A failed
+`open` leaves the previous workspace, its options and its generation in place.
 
 ### `refresh`
 
