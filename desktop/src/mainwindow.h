@@ -1,5 +1,6 @@
 #pragma once
 
+#include "chartsettings.h"
 #include "engineclient.h"
 #include "workspace.h"
 
@@ -8,6 +9,7 @@
 class QAction;
 class QDockWidget;
 class QLabel;
+class QMenu;
 class QPlainTextEdit;
 
 namespace flowcharts {
@@ -23,9 +25,19 @@ public:
     MainWindow(const QString &engine, const QStringList &arguments,
                const QString &workingDirectory = {}, QWidget *parent = nullptr);
     void openPaths(const QStringList &paths);
+    // Replaces the chart settings; an open workspace is analysed again with them.
+    void setChartSettings(const ChartSettings &settings);
+    const ChartSettings &chartSettings() const { return m_chartOptions.settings; }
 
 private:
     void buildActions();
+    void buildChartOptionsMenu(QMenu *view);
+    QAction *addChartOption(QMenu *menu, const QString &name, const QString &text,
+                            bool ChartSettings::*field);
+    void askMaxLabel();
+    // Analyses the open paths again with the current settings, keeping the view.
+    void reopen();
+    void openFailed();
     void connectViews();
     void connectEngine();
     void engineFailed(qint64 id, const QString &method, const QString &message);
@@ -50,6 +62,20 @@ private:
     };
     EngineCommand m_command;
     QStringList m_paths;
+    // The settings sent with "open", and the View menu actions that show them.
+    struct ChartOptions {
+        ChartSettings settings; // as last requested
+        ChartSettings applied;  // of the snapshot on screen
+        QAction *variables = nullptr;
+        QAction *parameters = nullptr;
+        QAction *returns = nullptr;
+        QAction *moduleChart = nullptr;
+        QAction *maxLabel = nullptr;
+        void syncActions() const;
+        // Goes back to the settings on screen; false if they are the ones requested.
+        bool restoreApplied();
+    };
+    ChartOptions m_chartOptions;
     Workspace m_workspace;
     ChartRef m_current;
     std::optional<FileRef> m_file;

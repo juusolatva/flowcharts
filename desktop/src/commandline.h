@@ -1,5 +1,7 @@
 #pragma once
 
+#include "chartsettings.h"
+
 #include <QCommandLineParser>
 
 namespace flowcharts {
@@ -9,6 +11,8 @@ struct LaunchOptions {
     QStringList arguments;
     QStringList paths;
     QString workingDirectory; // empty: the caller's directory
+    ChartSettings settings;
+    QString error; // Why the chart flags cannot be used; empty when they can.
 };
 
 void configureCommandLine(QCommandLineParser &parser);

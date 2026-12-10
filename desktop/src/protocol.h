@@ -6,7 +6,7 @@
 
 namespace flowcharts {
 
-inline constexpr int ProtocolVersion = 1;
+inline constexpr int ProtocolVersion = 2;
 
 QByteArray encodeRequest(qint64 id, const QString &method, const QJsonObject &params);
 

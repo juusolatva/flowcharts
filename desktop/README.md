@@ -65,8 +65,16 @@ The engine command can be replaced without rebuilding the GUI:
 ```
 
 Use repeated `--engine-argument=value` options for arguments (including values beginning with
-`-`). The executable must implement desktop protocol v1; this is the seam for the later C++
+`-`). The executable must implement desktop protocol v2; this is the seam for the later C++
 analysis engine, not a requirement to rewrite it now.
+
+The chart flags of `pyflowcharts explore` set the starting chart options: `--variables`,
+`--no-parameters`, `--no-returns`, `--no-module`, `--max-label N` and `--exclude GLOB` (repeat
+`--exclude` for several patterns). An invalid value stops the launch with an error, as the CLI does:
+
+```sh
+./build/desktop/flowcharts-desktop --no-returns --exclude 'tests/' --exclude '*_pb2.py' src/
+```
 
 ## Current interactions
 
@@ -86,6 +94,9 @@ analysis engine, not a requirement to rewrite it now.
 - The **Calls** pane lists the functions that call the open chart (**Called by**) and the
   function charts it calls (**Calls**), naming the file when several files define the same name.
   Press Enter or double-click an entry to open its chart.
+- **View → Chart options** toggles variables, parameters, returns and the module chart, and sets
+  the label length. A change analyses the files again and keeps the open chart. Exclusions are
+  set on the command line only.
 - Back/forward chart navigation (`Alt+Left` / `Alt+Right` on typical desktop keymaps).
 - Automatic file-change polling and settled re-parsing, including new/deleted directory inputs.
 - Retain pan/zoom and surviving node selection when the same chart is redrawn after a save.
@@ -136,8 +147,8 @@ the checkout's Python environment, Graphviz and Qt libraries. Packaging must col
 runtimes/plugins and their license notices (or, later, the C++ analysis executable). Simply
 copying this development executable is not a portable distribution.
 
-The initial slice also does not yet have source syntax highlighting/editing, chart-option
-controls, export dialogs, saved sessions or persisted window layout. The browser is not being
+The initial slice also does not yet have source syntax highlighting/editing, export dialogs,
+saved sessions or persisted window layout. The browser is not being
 removed until the replacement is ready. Python analysis/CFG behavior and IR schema version 3
 are unchanged.
 

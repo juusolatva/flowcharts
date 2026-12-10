@@ -6,15 +6,19 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+from pathlib import Path
+from typing import Any
 
 import pytest
 
+from pyflowcharts.desktop import worker
 from pyflowcharts.desktop.worker import Session, serve
 from pyflowcharts.ir import SCHEMA_VERSION
 
 
 def request(session, method, **params):
-    return session.request({"protocol_version": 1, "id": 7, "method": method, "params": params})
+    return session.request({"protocol_version": 2, "id": 7, "method": method, "params": params})
 
 
 def open_file(tmp_path, text="def f():\n    return 42\n\nf()\n", **kwargs):
@@ -67,14 +71,14 @@ def test_empty_directory_can_be_opened(tmp_path):
         ({}, "invalid_request"),
         ({"protocol_version": True, "id": 1, "method": "open"}, "invalid_request"),
         ({"protocol_version": 99, "id": 1, "method": "open"}, "unsupported_protocol"),
-        ({"protocol_version": 1, "id": True, "method": "open"}, "invalid_request"),
-        ({"protocol_version": 1, "id": -1, "method": "open"}, "invalid_request"),
-        ({"protocol_version": 1, "id": 1, "method": "open", "params": []}, "invalid_request"),
+        ({"protocol_version": 2, "id": True, "method": "open"}, "invalid_request"),
+        ({"protocol_version": 2, "id": -1, "method": "open"}, "invalid_request"),
+        ({"protocol_version": 2, "id": 1, "method": "open", "params": []}, "invalid_request"),
     ],
 )
 def test_invalid_envelopes(payload, code):
     response = Session().request(payload)
-    assert response["protocol_version"] == 1
+    assert response["protocol_version"] == 2
     assert response["ok"] is False
     assert response["error"]["code"] == code
 
@@ -109,7 +113,7 @@ def test_oversized_request_is_drained_and_next_request_is_read(monkeypatch, line
     from pyflowcharts.desktop import worker
 
     monkeypatch.setattr(worker, "MAX_REQUEST_BYTES", 128)
-    valid = '{"protocol_version":1,"id":2,"method":"refresh"}'
+    valid = '{"protocol_version":2,"id":2,"method":"refresh"}'
     output = io.StringIO()
     serve(io.StringIO(line + "\n" + valid), output)
     responses = [json.loads(frame) for frame in output.getvalue().splitlines()]
@@ -208,7 +212,7 @@ def test_layout_error_does_not_end_session_or_poison_cache(tmp_path):
 def test_stream_recovers_after_bad_json_and_preserves_unicode(tmp_path):
     path = tmp_path / "文件.py"
     path.write_text("def café():\n    pass\n", encoding="utf-8")
-    payload = {"protocol_version": 1, "id": 42, "method": "open", "params": {"paths": [str(path)]}}
+    payload = {"protocol_version": 2, "id": 42, "method": "open", "params": {"paths": [str(path)]}}
     output = io.StringIO()
     serve(io.StringIO("not json\n" + json.dumps(payload) + "\n"), output)
     responses = [json.loads(line) for line in output.getvalue().splitlines()]
@@ -224,7 +228,7 @@ def test_worker_entrypoint_uses_only_protocol_on_stdout():
     result = subprocess.run(
         [sys.executable, "-m", "pyflowcharts.desktop"],
         env=env,
-        input='{"protocol_version":1,"id":1,"method":"refresh"}\n',
+        input='{"protocol_version":2,"id":1,"method":"refresh"}\n',
         capture_output=True,
         text=True,
         timeout=10,
@@ -244,13 +248,13 @@ def test_worker_rejects_invalid_utf8_and_reads_next_frame(tmp_path, bad_frame):
     path = tmp_path / "café.py"
     path.write_text("def café():\n    pass\n", encoding="utf-8")
     opening = json.dumps(
-        {"protocol_version": 1, "id": 1, "method": "open", "params": {"paths": [str(path)]}},
+        {"protocol_version": 2, "id": 1, "method": "open", "params": {"paths": [str(path)]}},
         ensure_ascii=False,
     ).encode("utf-8")
     result = subprocess.run(
         [sys.executable, "-m", "pyflowcharts.desktop"],
         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
-        input=opening + b"\n" + bad_frame + b'{"protocol_version":1,"id":2,"method":"refresh"}\n',
+        input=opening + b"\n" + bad_frame + b'{"protocol_version":2,"id":2,"method":"refresh"}\n',
         capture_output=True,
         timeout=10,
         check=False,
@@ -301,3 +305,136 @@ def test_layout_process_errors_are_actionable(monkeypatch, failure):
     monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises(LayoutError):
         graphviz_layout("digraph {}", dot="custom-dot")
+
+
+def test_version_one_is_unsupported() -> None:
+    response = Session().request({"protocol_version": 1, "id": 1, "method": "open"})
+    assert response["error"]["code"] == "unsupported_protocol"
+    assert "Expected desktop protocol version 2" in response["error"]["message"]
+
+
+LONG_SOURCE = "def f(alpha, beta):\n    total = alpha + beta\n    return total\n\n\nf(1, 2)\n"
+
+
+def labels(snapshot: dict[str, Any]) -> list[str]:
+    return [
+        node["label"]
+        for entry in snapshot["documents"]
+        for chart in [*entry["document"]["functions"], entry["document"]["module"]]
+        if chart
+        for node in chart["nodes"]
+    ]
+
+
+def open_with(
+    tmp_path: Path, text: str = LONG_SOURCE, **params: Any
+) -> tuple[Session, Path, dict[str, Any]]:
+    path = tmp_path / "m.py"
+    path.write_text(text, encoding="utf-8")
+    session = Session()
+    response = request(session, "open", paths=[str(path)], **params)
+    return session, path, response
+
+
+def edit_and_refresh(session: Session, path: Path) -> dict[str, Any]:
+    """Change the file and return the snapshot of the refresh that notices it."""
+    path.write_text(LONG_SOURCE + "\n\nf(3, 4)\n", encoding="utf-8")
+    os.utime(path, (1, 1))
+    response = request(session, "refresh")
+    for _ in range(20):
+        if response["result"]["changed"]:
+            break
+        time.sleep(0.3)
+        response = request(session, "refresh")
+    assert response["result"]["changed"]
+    return response["result"]["snapshot"]
+
+
+def test_defaults_apply_without_options_or_exclude(tmp_path: Path) -> None:
+    _, _, response = open_with(tmp_path)
+    snapshot = response["result"]["snapshot"]
+    doc = snapshot["documents"][0]["document"]
+    assert doc["module"] is not None
+    assert any("alpha" in label for label in labels(snapshot))
+
+
+def test_show_parameters_false_removes_parameters_from_start_label(tmp_path: Path) -> None:
+    _, _, on = open_with(tmp_path)
+    _, _, off = open_with(tmp_path, options={"show_parameters": False})
+    assert any("alpha" in label for label in labels(on["result"]["snapshot"]))
+    assert not any("alpha" in label for label in labels(off["result"]["snapshot"]))
+
+
+def test_show_module_false_drops_the_module_chart(tmp_path: Path) -> None:
+    _, _, response = open_with(tmp_path, options={"show_module": False})
+    assert response["result"]["snapshot"]["documents"][0]["document"]["module"] is None
+
+
+def test_show_variables_true_adds_an_assignment_node(tmp_path: Path) -> None:
+    _, _, off = open_with(tmp_path)
+    _, _, on = open_with(tmp_path, options={"show_variables": True})
+    before = len(labels(off["result"]["snapshot"]))
+    assert len(labels(on["result"]["snapshot"])) > before
+
+
+def test_max_label_length_truncates_labels(tmp_path: Path) -> None:
+    text = "def f():\n    return 'x' * 1\n\n\nf()\n"
+    _, _, response = open_with(tmp_path, text=text, options={"max_label_length": 8})
+    found = labels(response["result"]["snapshot"])
+    assert any(label.endswith("…") for label in found)
+    assert all(len(line) <= 8 for label in found for line in label.splitlines())
+
+
+def test_exclude_skips_matching_files_in_a_directory(tmp_path: Path) -> None:
+    (tmp_path / "keep.py").write_text("def a():\n    pass\n", encoding="utf-8")
+    (tmp_path / "skip.py").write_text("def b():\n    pass\n", encoding="utf-8")
+    session = Session()
+    response = request(session, "open", paths=[str(tmp_path)], exclude=["skip.py"])
+    docs = response["result"]["snapshot"]["documents"]
+    assert [Path(d["document"]["source"]).name for d in docs] == ["keep.py"]
+
+
+def test_refresh_keeps_the_options_of_the_last_open(tmp_path: Path) -> None:
+    session, path, _ = open_with(tmp_path, options={"show_module": False})
+    assert edit_and_refresh(session, path)["documents"][0]["document"]["module"] is None
+
+
+def test_failed_open_keeps_the_previous_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session, path, _ = open_with(tmp_path, options={"show_module": False})
+
+    def broken(_snapshot: object) -> dict[str, Any]:
+        raise RuntimeError("snapshot failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(worker, "_snapshot", broken)
+        response = request(session, "open", paths=[str(path)])
+    assert response["error"]["code"] == "internal_error"
+    # The refresh still comes from the first open, with its options.
+    assert edit_and_refresh(session, path)["documents"][0]["document"]["module"] is None
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"options": []},
+        {"options": "x"},
+        {"options": {"unknown": True}},
+        {"options": {"show_variables": "yes"}},
+        {"options": {"show_module": 1}},
+        {"options": {"max_label_length": True}},
+        {"options": {"max_label_length": 0}},
+        {"options": {"max_label_length": -1}},
+        {"options": {"max_label_length": 1.5}},
+        {"exclude": "a"},
+        {"exclude": [1]},
+        {"exclude": [""]},
+        {"exclude": ["/"]},
+        {"exclude": ["a\0b"]},
+    ],
+)
+def test_invalid_options_and_exclude_are_rejected(tmp_path: Path, params: dict[str, Any]) -> None:
+    _, _, response = open_with(tmp_path, **params)
+    assert response["ok"] is False
+    assert response["error"]["code"] == "invalid_request"

@@ -15,7 +15,7 @@ from pyflowcharts.desktop.worker import serve
 
 def test_deep_json_frame_does_not_stop_following_requests() -> None:
     deeply_nested = b"[" * 200_000 + b"]" * 200_000  # under 1 MiB
-    valid = b'{"protocol_version":1,"id":7,"method":"refresh"}\n'
+    valid = b'{"protocol_version":2,"id":7,"method":"refresh"}\n'
     output = io.StringIO()
     serve(io.BytesIO(deeply_nested + b"\n" + valid), output)
     responses = [json.loads(line) for line in output.getvalue().splitlines()]
@@ -31,20 +31,20 @@ def test_non_utf8_file_name_survives_open_refresh_and_layout(tmp_path: Path) -> 
     path = tmp_path / os.fsdecode(b"bad-\xff.py")
     path.write_text("def valid():\n    pass\n\nvalid()\n", encoding="utf-8")
     opening = {
-        "protocol_version": 1,
+        "protocol_version": 2,
         "id": 1,
         "method": "open",
         "params": {"paths": [str(tmp_path)]},
     }
     # The GUI asks for the call graph right after opening; the file name is in its labels.
     graphs = [
-        {"protocol_version": 1, "id": 3, "method": "graph", "params": params}
+        {"protocol_version": 2, "id": 3, "method": "graph", "params": params}
         for params in (
             {"generation": 1, "document": None},
             {"generation": 1, "document": 0, "qualname": "<module>"},
         )
     ]
-    requests = [opening, {"protocol_version": 1, "id": 2, "method": "refresh"}, *graphs]
+    requests = [opening, {"protocol_version": 2, "id": 2, "method": "refresh"}, *graphs]
     result = subprocess.run(
         [sys.executable, "-m", "pyflowcharts.desktop"],
         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
@@ -70,7 +70,7 @@ def test_non_utf8_file_name_survives_open_refresh_and_layout(tmp_path: Path) -> 
 def test_request_of_exactly_the_limit_is_accepted(monkeypatch, newline: bytes) -> None:
     from pyflowcharts.desktop import worker
 
-    frame = b'{"protocol_version":1,"id":3,"method":"refresh"}'
+    frame = b'{"protocol_version":2,"id":3,"method":"refresh"}'
     monkeypatch.setattr(worker, "MAX_REQUEST_BYTES", len(frame))
     output = io.StringIO()
     serve(io.BytesIO(frame + b"\n" + frame + b"x\n" + frame + newline), output)
@@ -97,10 +97,10 @@ def test_unexpected_engine_error_is_reported_and_session_continues(tmp_path: Pat
         return {}
 
     session = Session(layout=layout)
-    opening = {"protocol_version": 1, "id": 1, "method": "open"}
+    opening = {"protocol_version": 2, "id": 1, "method": "open"}
     assert session.request(opening | {"params": {"paths": [str(tmp_path)]}})["ok"]
     graph = {
-        "protocol_version": 1,
+        "protocol_version": 2,
         "id": 2,
         "method": "graph",
         "params": {"generation": 1, "document": 0, "qualname": "f"},
@@ -121,10 +121,10 @@ def test_unexpected_engine_error_logs_traceback_to_stderr(tmp_path: Path, capsys
         raise OSError("directory vanished")
 
     session = Session(layout=layout)
-    opening = {"protocol_version": 1, "id": 1, "method": "open"}
+    opening = {"protocol_version": 2, "id": 1, "method": "open"}
     assert session.request(opening | {"params": {"paths": [str(tmp_path)]}})["ok"]
     graph = {"generation": 1, "document": 0, "qualname": "f"}
-    session.request({"protocol_version": 1, "id": 2, "method": "graph", "params": graph})
+    session.request({"protocol_version": 2, "id": 2, "method": "graph", "params": graph})
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "Traceback" in captured.err

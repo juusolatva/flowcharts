@@ -1,4 +1,5 @@
 #include "engineclient.h"
+#include "protocol.h"
 
 #include <QCoreApplication>
 #include <QSignalSpy>
@@ -63,6 +64,8 @@ private slots:
         client.request("bad-version", {});
         QTRY_COMPARE(fatal.size(), 1);
         QVERIFY(fatal[0][0].toString().contains("protocol", Qt::CaseInsensitive));
+        QVERIFY(fatal[0][0].toString().endsWith(
+            QString("requires protocol version %1").arg(ProtocolVersion)));
     }
     void missingExecutableIsActionable() {
         EngineClient client;

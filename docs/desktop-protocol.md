@@ -1,4 +1,4 @@
-# Desktop engine protocol v1
+# Desktop engine protocol v2
 
 The native GUI launches an engine executable and exchanges **UTF-8 JSON objects, one per line**,
 over stdin/stdout. There is no network transport or frontend-language binding. stdout is
@@ -17,19 +17,19 @@ how the worker was built.
 Request:
 
 ```json
-{"protocol_version":1,"id":1,"method":"open","params":{"paths":["/project/src"]}}
+{"protocol_version":2,"id":1,"method":"open","params":{"paths":["/project/src"]}}
 ```
 
 Success:
 
 ```json
-{"protocol_version":1,"id":1,"ok":true,"result":{"snapshot":{}}}
+{"protocol_version":2,"id":1,"ok":true,"result":{"snapshot":{}}}
 ```
 
 Error:
 
 ```json
-{"protocol_version":1,"id":1,"ok":false,"error":{"code":"invalid_request","message":"Explanation"}}
+{"protocol_version":2,"id":1,"ok":false,"error":{"code":"invalid_request","message":"Explanation"}}
 ```
 
 `id` is a non-negative integer no greater than 2^53 - 1. It is echoed by the engine; malformed
@@ -65,15 +65,32 @@ that request (for example an `open` with more paths than fit in 1 MiB) and keeps
 
 ### `open`
 
-Parameters: `paths`, a non-empty array of non-empty file/directory path strings. Relative paths
-are relative to the worker's working directory; the GUI sends absolute paths. Opening replaces
+Parameters: `paths`, a non-empty array of non-empty file/directory path strings, plus the
+optional `options` and `exclude` described below. Relative paths are relative to the worker's
+working directory; the GUI sends absolute paths. Opening replaces
 the workspace and layout cache. Invalid paths and syntax errors are represented as workspace
 diagnostics, not transport failure, so partial/empty workspaces can still be explored.
 
 Result: `{ "snapshot": SNAPSHOT }`.
 
-The current adapter uses default chart options and no exclusions. Optional chart settings can
-be added deliberately in a later protocol revision; they are not silently accepted today.
+`options` is an object whose keys are all optional; missing keys take the defaults. Unknown
+keys, a non-object, or a value of the wrong type is `invalid_request`. Booleans are not integers.
+
+| Key | Type | Default |
+| --- | --- | --- |
+| `show_variables` | boolean | `false` |
+| `show_parameters` | boolean | `true` |
+| `show_returns` | boolean | `true` |
+| `show_module` | boolean | `true` |
+| `max_label_length` | integer, at least 1 | `60` |
+
+`exclude` is an array of pattern strings, empty by default, with the same rules as `--exclude`
+in the README: when walking a directory, a pattern without `/` matches names at any depth, one
+with `/` matches the path relative to the directory, and a trailing `/` matches directories
+only. A pattern must not be empty after removing trailing `/` and must not contain NUL.
+
+The options and exclusions of the last successful `open` stay in force for `refresh`. A failed
+`open` leaves the previous workspace, its options and its generation in place.
 
 ### `refresh`
 
@@ -142,3 +159,7 @@ along with each semantic document:
 The GUI never reopens/redecodes source files. Entry `doc` indexes this array. Stable chart
 identity across snapshots is `(source path, qualname)`, not the document index; source node IDs
 retain the existing IR identity rules. Layout and view state remain outside the semantic IR.
+
+## Changes
+
+Version 2: `open` accepts `options` and `exclude`.

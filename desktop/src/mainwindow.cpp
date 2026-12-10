@@ -8,11 +8,14 @@
 #include <QAction>
 #include <QDockWidget>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QStatusBar>
 #include <QToolBar>
+
+#include <limits>
 
 namespace flowcharts {
 
@@ -127,6 +130,15 @@ void MainWindow::engineFailed(qint64 id, const QString &method, const QString &m
     if (method == "graph" || method == "open")
         m_graph->clearGraph(message);
     reportError(message);
+    if (method == "open")
+        openFailed();
+}
+
+void MainWindow::openFailed() {
+    // A failed re-analysis. An earlier one, answered after it was superseded, may have changed
+    // the engine's workspace: ask once more for the settings of the charts shown.
+    if (m_workspace.generation() > 0 && m_chartOptions.restoreApplied())
+        reopen();
 }
 
 void MainWindow::buildActions() {
@@ -176,6 +188,74 @@ void MainWindow::buildActions() {
     view->addAction(m_diagnosticsDock->toggleViewAction());
     auto *search = view->addAction("&Search charts", m_browser, &ChartBrowser::focusSearch);
     search->setShortcut(QKeySequence::Find);
+    buildChartOptionsMenu(view);
+}
+
+void MainWindow::buildChartOptionsMenu(QMenu *view) {
+    view->addSeparator();
+    auto *menu = view->addMenu("&Chart options");
+    menu->setObjectName("chartOptionsMenu");
+    m_chartOptions.variables =
+        addChartOption(menu, "showVariables", "Show &variables", &ChartSettings::variables);
+    m_chartOptions.parameters =
+        addChartOption(menu, "showParameters", "Show &parameters", &ChartSettings::parameters);
+    m_chartOptions.returns =
+        addChartOption(menu, "showReturns", "Show &returns", &ChartSettings::returns);
+    m_chartOptions.moduleChart =
+        addChartOption(menu, "showModule", "&Module chart", &ChartSettings::moduleChart);
+    menu->addSeparator();
+    m_chartOptions.maxLabel = menu->addAction("Max &label length…", this, &MainWindow::askMaxLabel);
+    m_chartOptions.maxLabel->setObjectName("maxLabelLength");
+    m_chartOptions.syncActions();
+}
+
+QAction *MainWindow::addChartOption(QMenu *menu, const QString &name, const QString &text,
+                                    bool ChartSettings::*field) {
+    auto *action = menu->addAction(text);
+    action->setObjectName(name);
+    action->setCheckable(true);
+    connect(action, &QAction::toggled, this, [this, field](bool on) {
+        if (m_chartOptions.settings.*field == on)
+            return; // syncActions() showing the settings, not a change
+        m_chartOptions.settings.*field = on;
+        reopen();
+    });
+    return action;
+}
+
+void MainWindow::ChartOptions::syncActions() const {
+    variables->setChecked(settings.variables);
+    parameters->setChecked(settings.parameters);
+    returns->setChecked(settings.returns);
+    moduleChart->setChecked(settings.moduleChart);
+    maxLabel->setText(QString("Max &label length (%1)…").arg(settings.maxLabel));
+}
+
+bool MainWindow::ChartOptions::restoreApplied() {
+    if (settings == applied)
+        return false;
+    settings = applied;
+    syncActions();
+    return true;
+}
+
+void MainWindow::askMaxLabel() {
+    bool ok = false;
+    const int length = QInputDialog::getInt(
+        this, "Max label length",
+        "Truncate node labels to this many characters:", m_chartOptions.settings.maxLabel, 1,
+        std::numeric_limits<int>::max(), 1, &ok);
+    if (!ok || length == m_chartOptions.settings.maxLabel)
+        return;
+    m_chartOptions.settings.maxLabel = length;
+    m_chartOptions.syncActions();
+    reopen();
+}
+
+void MainWindow::setChartSettings(const ChartSettings &settings) {
+    m_chartOptions.settings = settings;
+    m_chartOptions.syncActions();
+    reopen();
 }
 
 void MainWindow::restartEngine() {

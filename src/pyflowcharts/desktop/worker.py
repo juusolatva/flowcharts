@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import sys
@@ -12,16 +13,19 @@ from typing import Any, BinaryIO, TextIO
 
 from pyflowcharts.backends.callgraph import to_callgraph_dot
 from pyflowcharts.backends.dot import to_dot
+from pyflowcharts.cli_options import exclude_pattern
 from pyflowcharts.desktop.layout import LayoutError, graphviz_layout
 from pyflowcharts.explorer.workspace import Snapshot, Workspace, snapshot_json
 from pyflowcharts.ir import ChartOptions, Document
 from pyflowcharts.text import escape_surrogates
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 MAX_REQUEST_BYTES = 1024 * 1024
 _NEWLINES = ("\n", b"\n")
+_BOOL_OPTIONS = frozenset({"show_variables", "show_parameters", "show_returns", "show_module"})
+_OPTION_KEYS = _BOOL_OPTIONS | {"max_label_length"}
 _PARAMS: dict[str, frozenset[str]] = {
-    "open": frozenset({"paths"}),
+    "open": frozenset({"paths", "options", "exclude"}),
     "refresh": frozenset(),
     "graph": frozenset({"generation", "document", "qualname"}),
 }
@@ -89,9 +93,14 @@ class Session:
         match method:
             case "open":
                 paths = _open_paths(params)
-                self._workspace = Workspace(paths, [], ChartOptions())
+                exclude = _open_exclude(params)
+                options = _open_options(params)
+                workspace = Workspace(paths, exclude, options)
+                # A failed open leaves the previous workspace in place.
+                snapshot = _snapshot(workspace.current())
+                self._workspace = workspace
                 self._cache.clear()
-                return {"snapshot": _snapshot(self._workspace.current())}
+                return {"snapshot": snapshot}
             case "refresh":
                 workspace = self._require_workspace()
                 if not workspace.refresh():
@@ -135,7 +144,9 @@ def _method_and_params(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     if type(version) is not int:
         raise ProtocolError("invalid_request", "protocol_version must be an integer")
     if version != PROTOCOL_VERSION:
-        raise ProtocolError("unsupported_protocol", "Expected desktop protocol version 1")
+        raise ProtocolError(
+            "unsupported_protocol", f"Expected desktop protocol version {PROTOCOL_VERSION}"
+        )
     method, params = payload.get("method"), payload.get("params", {})
     if not isinstance(method, str) or not isinstance(params, dict):
         raise ProtocolError("invalid_request", "Expected method string and params object")
@@ -151,6 +162,52 @@ def _open_paths(params: dict[str, Any]) -> list[Path]:
     if not isinstance(paths, list) or not paths or not all(_valid_path(p) for p in paths):
         raise ProtocolError("invalid_request", "paths must be a non-empty array of paths")
     return [Path(p) for p in paths]
+
+
+def _open_exclude(params: dict[str, Any]) -> list[str]:
+    patterns = params.get("exclude", [])
+    if not isinstance(patterns, list) or not all(_valid_exclude(p) for p in patterns):
+        raise ProtocolError(
+            "invalid_request", "exclude must be an array of non-empty patterns without NUL"
+        )
+    return list(patterns)
+
+
+def _valid_exclude(pattern: Any) -> bool:
+    if not isinstance(pattern, str) or "\0" in pattern:
+        return False
+    try:
+        exclude_pattern(pattern)
+    except argparse.ArgumentTypeError:
+        return False
+    return True
+
+
+def _option_error(key: str, expected: str) -> ProtocolError:
+    return ProtocolError("invalid_request", f"options.{key} must be {expected}")
+
+
+def _check_option(key: str, value: Any) -> None:
+    if key in _BOOL_OPTIONS:
+        if type(value) is not bool:
+            raise _option_error(key, "a boolean")
+    elif not _is_positive_int(value):
+        raise _option_error(key, "an integer of at least 1")
+
+
+def _is_positive_int(value: Any) -> bool:
+    return type(value) is int and value >= 1
+
+
+def _open_options(params: dict[str, Any]) -> ChartOptions:
+    given = params.get("options", {})
+    if not isinstance(given, dict):
+        raise ProtocolError("invalid_request", "options must be an object")
+    if unknown := given.keys() - _OPTION_KEYS:
+        raise ProtocolError("invalid_request", f"Unknown options: {', '.join(sorted(unknown))}")
+    for key, value in given.items():
+        _check_option(key, value)
+    return ChartOptions(**given)
 
 
 def _chart_key(params: dict[str, Any]) -> tuple[int | None, str]:
