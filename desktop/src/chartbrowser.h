@@ -2,10 +2,9 @@
 
 #include "workspace.h"
 
+#include <QList>
 #include <QSet>
 #include <QWidget>
-
-#include <functional>
 
 class QLineEdit;
 class QModelIndex;
@@ -33,10 +32,13 @@ private:
     void setCurrent(const QModelIndex &index);
     // Whether every parent of index is expanded.
     bool revealed(const QModelIndex &index) const;
-    // The first item, depth first, that matches; nullptr if none does.
-    QStandardItem *find(const std::function<bool(const QStandardItem &)> &matches) const;
+    // Every item of the tree, depth first.
+    QList<QStandardItem *> items() const;
+    // Whether the search box holds a search (not only blanks).
+    bool searching() const;
     // Expands every row while searching, else every row the user has not collapsed.
     void applyExpansion();
+    void collapseRecorded(const QModelIndex &parent);
     void recordExpansion(const QModelIndex &index, bool expanded);
 
     QLineEdit *m_search;

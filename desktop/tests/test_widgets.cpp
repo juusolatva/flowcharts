@@ -9,6 +9,7 @@
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStyle>
+#include <QTextDocument>
 #include <QTreeView>
 #include <QTreeWidget>
 #include <QtTest>
@@ -28,15 +29,14 @@ static GraphLayout graph() {
 // A workspace whose documents are only placeholders: the chart browser reads the entries.
 static Workspace browserWorkspace(const QJsonArray &entries) {
     QJsonArray documents;
-    for (int i = 0; i < entries.size(); ++i)
+    for ([[maybe_unused]] const auto &entry : entries)
         documents.append(QJsonObject{{"source_text", ""},
                                      {"document", QJsonObject{{"schema_version", 3},
                                                               {"source", "/x.py"},
                                                               {"functions", QJsonArray{}}}}});
     Workspace workspace;
-    QString error;
-    if (!workspace.setSnapshot({{"generation", 1}, {"entries", entries}, {"documents", documents}},
-                               error))
+    if (QString error; !workspace.setSnapshot(
+            {{"generation", 1}, {"entries", entries}, {"documents", documents}}, error))
         qFatal("%s", qPrintable(error));
     return workspace;
 }
@@ -61,6 +61,11 @@ static QModelIndex child(const QAbstractItemModel *model, const QModelIndex &par
             return model->index(row, 0, parent);
     }
     return {};
+}
+
+// A tooltip as the tree shows plain text: escaped, so Qt never reads it as markup.
+static QString plain(const QString &text) {
+    return Qt::convertFromPlainText(text, Qt::WhiteSpaceNoWrap);
 }
 
 class WidgetsTest : public QObject {
@@ -120,7 +125,7 @@ private slots:
         const auto pkg = child(model, {}, "pkg");
         QCOMPARE(labels(model, pkg), QStringList({"sub", "app.py"}));
         QCOMPARE(labels(model, child(model, pkg, "sub")), QStringList({"io.py"}));
-        QCOMPARE(child(model, pkg, "sub").data(Qt::ToolTipRole).toString(), QString("pkg/sub"));
+        QCOMPARE(child(model, pkg, "sub").data(Qt::ToolTipRole).toString(), plain("pkg/sub"));
     }
     void chartsAreSortedByLineWithTheModuleLast() {
         const auto span = [](const QString &name, int line) {
@@ -139,7 +144,7 @@ private slots:
         QCOMPARE(labels(model, file),
                  QStringList({"early", "broken (skipped)", "late", "<module>"}));
         QCOMPARE(child(model, file, "broken (skipped)").data(Qt::ToolTipRole).toString(),
-                 QString("invalid syntax"));
+                 plain("invalid syntax"));
         const auto emptyFile = child(model, {}, "e.py");
         QVERIFY(emptyFile.data(Qt::ToolTipRole).toString().contains("/e.py"));
         QCOMPARE(emptyFile.data(Qt::ForegroundRole).value<QBrush>().color(),
@@ -242,10 +247,56 @@ private slots:
         ChartBrowser browser;
         browser.setWorkspace(browserWorkspace({failed}));
         const auto file = child(browser.findChild<QTreeView *>()->model(), {}, "bad.py");
-        QCOMPARE(file.data(Qt::ToolTipRole).toString(), QString("/bad.py\ncannot decode"));
+        QCOMPARE(file.data(Qt::ToolTipRole).toString(), plain("/bad.py\ncannot decode"));
         const auto image = [](const QIcon &icon) { return icon.pixmap(16, 16).toImage(); };
         QCOMPARE(image(file.data(Qt::DecorationRole).value<QIcon>()),
                  image(browser.style()->standardIcon(QStyle::SP_MessageBoxWarning)));
+    }
+    void tooltipsNeverRenderSourceTextAsMarkup() {
+        auto entry = browserEntry("<b>x/m", "/<b>x/m.py", 0);
+        entry["skipped"] =
+            QJsonArray{QJsonObject{{"qualname", "f"}, {"line", 1}, {"message", "<i>bad syntax"}}};
+        ChartBrowser browser;
+        browser.setWorkspace(browserWorkspace({entry}));
+        const auto *model = browser.findChild<QTreeView *>()->model();
+        const auto folder = child(model, {}, "<b>x");
+        const auto file = child(model, folder, "m.py");
+        for (const auto &index : {folder, file, child(model, file, "f (skipped)")}) {
+            const auto tooltip = index.data(Qt::ToolTipRole).toString();
+            QVERIFY2(!tooltip.contains("<b>") && !tooltip.contains("<i>"), qPrintable(tooltip));
+        }
+        QCOMPARE(file.data(Qt::ToolTipRole).toString(), plain("/<b>x/m.py"));
+    }
+    void whitespaceSearchKeepsCollapsedRows() {
+        const QJsonArray functions{QJsonObject{{"qualname", "f"}, {"line", 1}}};
+        ChartBrowser browser;
+        browser.show();
+        browser.setWorkspace(browserWorkspace({browserEntry("pkg/a", "/pkg/a.py", 0, functions)}));
+        auto *tree = browser.findChild<QTreeView *>();
+        const auto pkg = [tree] { return child(tree->model(), {}, "pkg"); };
+        tree->collapse(pkg());
+        browser.findChild<QLineEdit *>()->setText("   ");
+        QVERIFY(!tree->isExpanded(pkg()));
+        tree->expand(pkg());
+        browser.findChild<QLineEdit *>()->clear();
+        QVERIFY(tree->isExpanded(pkg()));
+    }
+    void filesWithTheSameSourceCollapseSeparately() {
+        ChartBrowser browser;
+        browser.show();
+        const QJsonArray functions{QJsonObject{{"qualname", "f"}, {"line", 1}}};
+        const QJsonArray entries{browserEntry("one/m", "/m.py", 0, functions),
+                                 browserEntry("two/m", "/m.py", 1, functions)};
+        browser.setWorkspace(browserWorkspace(entries));
+        auto *tree = browser.findChild<QTreeView *>();
+        const auto file = [tree](const QString &folder) {
+            const auto *model = tree->model();
+            return child(model, child(model, {}, folder), "m.py");
+        };
+        tree->collapse(file("one"));
+        browser.setWorkspace(browserWorkspace(entries));
+        QVERIFY(!tree->isExpanded(file("one")));
+        QVERIFY(tree->isExpanded(file("two")));
     }
     void extensionlessFilesHaveNoTrailingDot() {
         Workspace workspace;

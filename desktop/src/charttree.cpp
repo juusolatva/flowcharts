@@ -4,6 +4,7 @@
 #include <QPalette>
 #include <QStandardItemModel>
 #include <QStyle>
+#include <QTextDocument>
 
 #include <algorithm>
 #include <memory>
@@ -42,6 +43,11 @@ QString baseName(const QString &source) {
     return source.mid(std::max(source.lastIndexOf('/'), source.lastIndexOf('\\')) + 1);
 }
 
+// Tooltips show source paths and messages: escape them, so Qt never reads them as markup.
+void setPlainToolTip(QStandardItem &target, const QString &text) {
+    target.setToolTip(Qt::convertFromPlainText(text, Qt::WhiteSpaceNoWrap));
+}
+
 std::unique_ptr<QStandardItem> item(const QString &label) {
     auto result = std::make_unique<QStandardItem>(label);
     result->setEditable(false);
@@ -74,7 +80,7 @@ std::unique_ptr<QStandardItem> chartItem(const QJsonObject &entry, const Chart &
     result->setData(key + ' ' + chart.qualname, ChartTreeRole::Search);
     if (chart.isSkipped) {
         result->setIcon(style.standardIcon(QStyle::SP_MessageBoxWarning));
-        result->setToolTip(chart.skipped);
+        setPlainToolTip(*result, chart.skipped);
         result->setData(source, ChartTreeRole::Source);
         result->setData(chart.qualname, ChartTreeRole::Skipped);
     } else {
@@ -92,12 +98,12 @@ std::unique_ptr<QStandardItem> fileItem(const QJsonObject &entry, const QStyle &
     const bool failed = entry["error"].isString();
     result->setIcon(
         style.standardIcon(failed ? QStyle::SP_MessageBoxWarning : QStyle::SP_FileIcon));
-    result->setToolTip(failed ? source + '\n' + entry["error"].toString() : source);
+    setPlainToolTip(*result, failed ? source + '\n' + entry["error"].toString() : source);
     if (entry["empty"].toBool())
         result->setForeground(palette.color(QPalette::Disabled, QPalette::Text));
     result->setData(source, ChartTreeRole::Source);
     result->setData(entry["key"].toString() + ' ' + source, ChartTreeRole::Search);
-    result->setData("file\n" + source, ChartTreeRole::Expansion);
+    result->setData("file\n" + entry["key"].toString(), ChartTreeRole::Expansion);
     for (const auto &chart : charts(entry))
         result->appendRow(chartItem(entry, chart, style).release());
     return result;
@@ -108,7 +114,7 @@ void appendFolder(QStandardItem &parent, const Folder &folder, const QStyle &sty
     for (const auto &child : folder.folders) {
         auto row = item(child->name);
         row->setIcon(style.standardIcon(QStyle::SP_DirIcon));
-        row->setToolTip(child->path);
+        setPlainToolTip(*row, child->path);
         row->setData(child->path, ChartTreeRole::Search);
         row->setData("folder\n" + child->path, ChartTreeRole::Expansion);
         appendFolder(*row, *child, style, palette);
@@ -134,7 +140,7 @@ void buildChartTree(QStandardItemModel &model, const QJsonArray &entries, const 
         const auto entry = value.toObject();
         const auto segments = entry["key"].toString().split('/');
         Folder *folder = &root;
-        for (int i = 0; i + 1 < segments.size(); ++i)
+        for (qsizetype i = 0; i + 1 < segments.size(); ++i)
             folder = &folder->child(segments[i]);
         folder->files.push_back(entry);
     }

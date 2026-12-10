@@ -9,6 +9,8 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace flowcharts {
 
 ChartBrowser::ChartBrowser(QWidget *parent)
@@ -33,7 +35,7 @@ ChartBrowser::ChartBrowser(QWidget *parent)
     connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
         const QPersistentModelIndex current(m_tree->currentIndex());
         const QScopedValueRollback syncing(m_syncing, true);
-        m_filter->setFilterFixedString(text);
+        m_filter->setFilterFixedString(text.trimmed());
         // Filtering can choose a neighbouring row; that is not user navigation.
         if (!current.isValid())
             m_tree->setCurrentIndex({});
@@ -56,9 +58,13 @@ ChartBrowser::ChartBrowser(QWidget *parent)
             });
 }
 
+bool ChartBrowser::searching() const {
+    return !m_search->text().trimmed().isEmpty();
+}
+
 void ChartBrowser::recordExpansion(const QModelIndex &index, bool expanded) {
     // Only the user's own choices count, not the rows a search or a refresh opens.
-    if (m_restoring || !m_search->text().isEmpty())
+    if (m_restoring || searching())
         return;
     const auto key = index.data(ChartTreeRole::Expansion).toString();
     if (key.isEmpty())
@@ -72,17 +78,17 @@ void ChartBrowser::recordExpansion(const QModelIndex &index, bool expanded) {
 void ChartBrowser::applyExpansion() {
     const QScopedValueRollback restoring(m_restoring, true);
     m_tree->expandAll();
-    if (!m_search->text().isEmpty())
-        return;
-    std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parent) {
-        for (int row = 0; row < m_filter->rowCount(parent); ++row) {
-            const auto index = m_filter->index(row, 0, parent);
-            if (m_collapsed.contains(index.data(ChartTreeRole::Expansion).toString()))
-                m_tree->collapse(index);
-            visit(index);
-        }
-    };
-    visit({});
+    if (!searching())
+        collapseRecorded({});
+}
+
+void ChartBrowser::collapseRecorded(const QModelIndex &parent) {
+    for (int row = 0; row < m_filter->rowCount(parent); ++row) {
+        const auto index = m_filter->index(row, 0, parent);
+        if (m_collapsed.contains(index.data(ChartTreeRole::Expansion).toString()))
+            m_tree->collapse(index);
+        collapseRecorded(index);
+    }
 }
 
 bool ChartBrowser::revealed(const QModelIndex &index) const {
@@ -105,18 +111,22 @@ void ChartBrowser::setCurrent(const QModelIndex &index) {
         m_tree->scrollTo(index);
 }
 
-QStandardItem *ChartBrowser::find(const std::function<bool(const QStandardItem &)> &matches) const {
-    std::function<QStandardItem *(QStandardItem *)> visit = [&](QStandardItem *parent) {
-        for (int row = 0; row < parent->rowCount(); ++row) {
-            auto *item = parent->child(row);
-            if (matches(*item))
-                return item;
-            if (auto *found = visit(item))
-                return found;
-        }
-        return static_cast<QStandardItem *>(nullptr);
-    };
-    return visit(m_model->invisibleRootItem());
+namespace {
+
+void collectItems(const QStandardItem &parent, QList<QStandardItem *> &items) {
+    for (int row = 0; row < parent.rowCount(); ++row) {
+        auto *item = parent.child(row);
+        items.append(item);
+        collectItems(*item, items);
+    }
+}
+
+} // namespace
+
+QList<QStandardItem *> ChartBrowser::items() const {
+    QList<QStandardItem *> result;
+    collectItems(*m_model->invisibleRootItem(), result);
+    return result;
 }
 
 void ChartBrowser::setWorkspace(const Workspace &workspace) {
@@ -124,22 +134,21 @@ void ChartBrowser::setWorkspace(const Workspace &workspace) {
     buildChartTree(*m_model, workspace.entries(), *style(), palette());
     // Forget rows that left the workspace, so they do not collapse a namesake later.
     QSet<QString> present;
-    find([&present](const QStandardItem &item) {
-        present.insert(item.data(ChartTreeRole::Expansion).toString());
-        return false;
-    });
+    for (const auto *item : items())
+        present.insert(item->data(ChartTreeRole::Expansion).toString());
     m_collapsed.intersect(present);
     applyExpansion();
 }
 
 void ChartBrowser::selectChart(const ChartRef &ref) {
-    const auto *item = find([&ref](const QStandardItem &candidate) {
-        return candidate.data(ChartTreeRole::Qualname).isValid() &&
-               candidate.data(ChartTreeRole::Document).toInt() == ref.document &&
-               candidate.data(ChartTreeRole::Qualname).toString() == ref.qualname;
-    });
-    if (item) {
-        setCurrent(m_filter->mapFromSource(item->index()));
+    const auto all = items();
+    const auto isChart = [&ref](const QStandardItem *item) {
+        return item->data(ChartTreeRole::Qualname).isValid() &&
+               item->data(ChartTreeRole::Document).toInt() == ref.document &&
+               item->data(ChartTreeRole::Qualname).toString() == ref.qualname;
+    };
+    if (const auto found = std::find_if(all.cbegin(), all.cend(), isChart); found != all.cend()) {
+        setCurrent(m_filter->mapFromSource((*found)->index()));
         return;
     }
     const QScopedValueRollback syncing(m_syncing, true);
@@ -147,13 +156,18 @@ void ChartBrowser::selectChart(const ChartRef &ref) {
 }
 
 void ChartBrowser::selectFile(const FileRef &ref) {
-    const auto *file = find([&ref](const QStandardItem &candidate) {
-        return candidate.data(ChartTreeRole::Expansion).toString() == "file\n" + ref.source;
-    });
-    if (!file) {
+    const auto all = items();
+    // File rows are the ones with both a source and an expansion key.
+    const auto isFile = [&ref](const QStandardItem *item) {
+        return item->data(ChartTreeRole::Expansion).isValid() &&
+               item->data(ChartTreeRole::Source).toString() == ref.source;
+    };
+    const auto found = std::find_if(all.cbegin(), all.cend(), isFile);
+    if (found == all.cend()) {
         setCurrent({});
         return;
     }
+    const QStandardItem *file = *found;
     const QStandardItem *selected = nullptr;
     for (int row = 0; row < file->rowCount() && !ref.qualname.isEmpty() && !selected; ++row) {
         if (file->child(row)->data(ChartTreeRole::Skipped).toString() == ref.qualname)
