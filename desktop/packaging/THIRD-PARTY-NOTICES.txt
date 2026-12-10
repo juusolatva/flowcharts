@@ -1,0 +1,32 @@
+Third-party software in the flowcharts desktop package
+======================================================
+
+The package contains software from others, each under its own licence.
+
+Qt 6 (Qt Core, Qt Gui, Qt Widgets and their plugins)
+  Copyright (C) The Qt Company Ltd. and other contributors. https://www.qt.io
+  Licensed under the GNU Lesser General Public License version 3: see
+  licenses/LGPL-3.0-only.txt, which builds on licenses/GPL-3.0-only.txt.
+  The Qt libraries are dynamically linked and sit in this package as separate
+  files, which you may replace with your own build of the same Qt version. The
+  source code of Qt is available from https://download.qt.io/official_releases/qt/
+  and https://code.qt.io. Libraries that Qt itself bundles keep their own
+  licences, listed at https://doc.qt.io/qt-6/licenses-used-in-qt.html.
+
+ICU 73.2 (Linux package only: lib*/libicu*.so.73)
+  Copyright (C) Unicode, Inc. and others. https://icu.unicode.org
+  Licensed under the Unicode licence, with the notices of the software ICU
+  incorporates: licenses/ICU-73.2-LICENSE.txt.
+
+Microsoft Visual C++ runtime (Windows package only)
+  The runtime DLLs beside the program (msvcp140*.dll, vcruntime140*.dll and
+  concrt140.dll) are redistributed under the Microsoft Visual Studio licence
+  terms for distributable code.
+
+The analysis engine (engine/, bin/engine/ on Linux)
+  Python, the tree-sitter and tree-sitter-python bindings, the graphviz Python
+  package and the PyInstaller bootloader that starts it. Their licences, in
+  full, are in engine/THIRD-PARTY-NOTICES.txt.
+
+Graphviz is not part of this package. Install it separately; it has its own
+licence (https://graphviz.org/license/).
