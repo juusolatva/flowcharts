@@ -117,7 +117,8 @@ packages").
 Save this script as `make_fixtures.py` **outside** the checkout and run it with
 `uv run --project <checkout> python make_fixtures.py manual-fixtures`. It creates the
 `manual-fixtures` directory used throughout this guide. Run it again for a fresh copy (delete
-the old directory first; several tests edit or lock files).
+the old directory first; several tests edit or lock files). The script refuses a target that
+already exists, so it never writes into files it did not create.
 
 <details>
 <summary><code>make_fixtures.py</code></summary>
@@ -129,6 +130,7 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "manual-fixtures").resolve()
+root.mkdir(parents=True)  # a new directory: refuses to write into an existing one
 
 
 def put(rel: str, text: str | bytes) -> None:
@@ -340,14 +342,23 @@ cd manual-fixtures
 
 ```powershell
 $env:FLOWCHARTS = 'C:\src\flowcharts'
-function pfc { uv run --project $env:FLOWCHARTS pyflowcharts @args }
+$UV = (Get-Command uv).Source                # full path: keeps pfc working when PATH is cut down
+function pfc { & $UV run --project $env:FLOWCHARTS pyflowcharts @args }
+# Hide Graphviz for this session, wherever dot.exe comes from (installer, winget, Chocolatey shim):
+function Hide-Dot {
+    while ($dot = Get-Command dot -ErrorAction SilentlyContinue) {
+        $dir = Split-Path $dot.Source
+        $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_.TrimEnd('\') -ne $dir }) -join ';'
+    }
+}
 $PY = uv run --project $env:FLOWCHARTS python -c "import sys; print(sys.executable)"
 $APP = "$env:FLOWCHARTS\build\desktop\Release\flowcharts-desktop.exe"  # or <package>\flowcharts-desktop.exe
 cd manual-fixtures
 # exit code of the last command: $LASTEXITCODE  (cmd.exe: echo %ERRORLEVEL%)
 ```
 
-Delete output directories between tests (`rm -rf out*`, PowerShell `Remove-Item -Recurse out*`)
+Delete the output directories a test created before the next one (`rm -rf out out2 flowcharts`,
+PowerShell `Remove-Item -Recurse out, out2, flowcharts`; add any other `-o` directory you used)
 so that old files do not hide missing ones.
 
 ## 4. Automated suites as a first check
@@ -424,7 +435,7 @@ so that old files do not hide missing ones.
 | CLI-58 | `pfc encodings -f json svg` | Exit 0: the Latin-1 cookie, the BOM and CRLF are honoured; `crlf.py` charts with correct line numbers | | |
 | CLI-59 | `pfc unicode -f json svg` | Exit 0; `café.json`, `日本.json`, `my file & more.json` and their folders. On Windows check the console shows the names correctly (try `chcp 65001` if not) | | |
 | CLI-60 | Linux: symlink a directory into the walk (`ln -s ../demo walk/link`), run CLI-50, then `rm walk/link` | The linked directory is skipped | | – |
-| CLI-61 | Windows (cmd.exe, in the fixtures directory; a junction target is relative to the current directory): `mklink /J walk\junction demo`, run CLI-50; then `mklink /J walk\loop walk` and run it again. Clean up with `rmdir walk\junction walk\loop` | **Record**: is the junction skipped like a symlink, walked (duplicate `demo` charts under `junction/`), or does the loop junction recurse? See [Q-5](#8-open-questions-to-confirm) | – | |
+| CLI-61 | Windows, in PowerShell in the fixtures directory (`mklink` is a cmd.exe command, so call it through `cmd /c`; a junction target is relative to the current directory): `cmd /c mklink /J walk\junction demo`, run CLI-50; then `cmd /c mklink /J walk\loop walk` and run it again. Clean up with `cmd /c rmdir walk\junction walk\loop` | **Record**: is the junction skipped like a symlink, walked (duplicate `demo` charts under `junction/`), or does the loop junction recurse? See [Q-5](#8-open-questions-to-confirm) | – | |
 | CLI-62 | Linux: `chmod 000 walk/sub`, run CLI-50, then `chmod 755 walk/sub` | `walk/sub: error: cannot read directory: Permission denied`, the rest is charted, exit 1 (not as root) | | – |
 | CLI-63 | Windows: deny read on a file (cmd.exe: `icacls walk\Up.PY /deny "%USERNAME%:R"`; PowerShell: `icacls walk\Up.PY /deny "${env:USERNAME}:R"`), run CLI-50, then remove the rule (`icacls walk\Up.PY /remove:d %USERNAME%` / `… /remove:d $env:USERNAME`) | `…Up.PY: error: <OS message>`, other files charted, exit 1. **Record** the message | – | |
 
@@ -446,7 +457,7 @@ so that old files do not hide missing ones.
 | CLI-82 | `pfc collide/prefix` | `error: output name collision: collide/prefix/pkg.py maps to 'pkg' and collide/prefix/pkg/__init__.py to 'pkg/__init__', which would share the directory 'pkg'; …`, exit 1 | | |
 | CLI-83 | `pfc collide/reserved`; then with `--no-call-graph` | `error: output name collision: collide/reserved/callgraph.py maps to 'callgraph'; it is reserved for the call graph; rename the file, chart its parent directory instead, or pass --no-call-graph`, exit 1; with the flag exit 0 | | |
 | CLI-84 | Linux: `pfc collide/upper -f json` | `… A.py and … a.py map to 'A' and 'a', which differ only in case; …`, exit 1 (Windows cannot hold both files, so the fixture has only `A.py` there) | | – |
-| CLI-85 | Linux: `mkdir real && ln -s real lnk && pfc demo -o lnk`. Windows (cmd.exe): `mkdir real && mklink /J lnk real`, then `pfc demo -o lnk`; with Developer Mode also `mklink /D lnk2 real` | `error: refusing to write through symbolic link lnk`, exit 1, nothing in `real`. `-o real` works. Clean up afterwards (`rm lnk` / `rmdir lnk lnk2`) | | |
+| CLI-85 | Linux: `mkdir real && ln -s real lnk && pfc demo -o lnk`. Windows (PowerShell): `mkdir real; cmd /c mklink /J lnk real; pfc demo -o lnk`; with Developer Mode also `cmd /c mklink /D lnk2 real` | `error: refusing to write through symbolic link lnk`, exit 1, nothing in `real`. `-o real` works. Clean up afterwards (`rm lnk` / `cmd /c rmdir lnk lnk2`) | | |
 | CLI-86 | Create `out/demo` as a link to another directory, then `pfc demo -o out` | That subtree is refused with the same error; the rest of `out` is written; exit 1 | | |
 | CLI-87 | Create a regular file `afile`, then `pfc demo -o afile` | `error: cannot write afile: <OS message>`, exit 1. **Record** the Windows message | | |
 | CLI-88 | Linux: `pfc demo -o out`, `ln out/demo.json hard.json`, `echo marker >> hard.json`, `pfc demo -o out` again, then `stat -c %h out/demo.json hard.json` and `tail -n1 hard.json` | `out/demo.json` was replaced (no `marker`, link count 1); `hard.json` still ends with `marker` (link count 1) | | – |
@@ -457,7 +468,7 @@ so that old files do not hide missing ones.
 
 | ID | Steps | Expected | L | W |
 |---|---|---|---|---|
-| CLI-100 ★ | Hide Graphviz. Linux: `mkdir -p /tmp/nodot && ln -sf "$(command -v uv)" /tmp/nodot/uv && PATH=/tmp/nodot pfc demo -o out`. PowerShell: `$env:PATH = ($env:PATH -split ';' \| ? { $_ -notmatch 'Graphviz' }) -join ';'; pfc demo -o out` | `error: Graphviz 'dot' executable not found; install Graphviz (e.g. 'sudo apt install graphviz') or use --format json dot mermaid`, printed once, exit 2. JSON files are written, SVGs are not. (On Windows the hint still names apt; see [Q-7](#8-open-questions-to-confirm).) PowerShell: check that `Get-Command dot` now fails, and open a new terminal afterwards: the `PATH` change lasts for the session | | |
+| CLI-100 ★ | Hide Graphviz. Linux: `mkdir -p /tmp/nodot && ln -sf "$(command -v uv)" /tmp/nodot/uv && PATH=/tmp/nodot pfc demo -o out`. PowerShell (helpers from 3.4): `Hide-Dot; pfc demo -o out` | `error: Graphviz 'dot' executable not found; install Graphviz (e.g. 'sudo apt install graphviz') or use --format json dot mermaid`, printed once, exit 2. JSON files are written, SVGs are not. (On Windows the hint still names apt; see [Q-7](#8-open-questions-to-confirm).) PowerShell: `Hide-Dot` removes every `PATH` directory that provides `dot.exe` (including a Chocolatey shim directory); open a new terminal afterwards, as the change lasts for the session | | |
 | CLI-101 | Same, with `-f json dot mermaid` | Exit 0, no message | | |
 | CLI-102 | Same as CLI-100, plus `errors/syntax.py` | Exit 1: errors outrank the missing-Graphviz code 2 | | |
 | CLI-103 | Linux: put a fake `dot` first on `PATH`: `mkdir -p /tmp/fakedot && printf '#!/bin/sh\necho boom >&2\nexit 3\n' > /tmp/fakedot/dot && chmod +x /tmp/fakedot/dot && PATH=/tmp/fakedot:$PATH pfc demo -o out` | `error: cannot render out/…svg: boom` for each picture, text formats still written, exit 1 | | – |
@@ -618,7 +629,7 @@ Fake engines are in `fixtures/engines/`. Start them with
 
 | ID | Steps | Expected | L | W |
 |---|---|---|---|---|
-| APP-120 ★ | Start the app without Graphviz on `PATH` (as in CLI-100; Linux with the package: `PATH=/nonexistent <package>/bin/flowcharts-desktop demo`) and open a chart | Tree and Source work; the graph area and Diagnostics show `Graphviz 'dot' could not be found. Install Graphviz and make sure dot is on PATH.`; status stays `Ready` (not disconnected); selecting another chart shows it again | | |
+| APP-120 ★ | Start the app without Graphviz on `PATH` (as in CLI-100; PowerShell: `Hide-Dot; & $APP demo`; Linux with the package: `PATH=/nonexistent <package>/bin/flowcharts-desktop demo`) and open a chart | Tree and Source work; the graph area and Diagnostics show `Graphviz 'dot' could not be found. Install Graphviz and make sure dot is on PATH.`; status stays `Ready` (not disconnected); selecting another chart shows it again | | |
 | APP-121 | Install Graphviz (or restore `PATH`) and restart the app | Charts draw. A `PATH` change does not reach an app that is already running | | |
 | APP-122 | Linux: fake `dot` scripts first on `PATH`: (a) `echo boom >&2; exit 3`, (b) `sleep 100`, (c) `cat >/dev/null; echo notjson` | (a) `boom`; (b) after 30 s `rendering took longer than 30 s`; (c) `Graphviz returned invalid JSON layout data`. The engine stays connected and selecting the chart again retries | | – |
 | APP-123 | Compare `demo.py › f` drawn on Linux and on Windows | Same structure; fonts may differ. **Record** clipped or overlapping text, and any `Unsupported Graphviz …` message (there should be none) | | |
@@ -658,7 +669,7 @@ Use a downloaded CI artifact or a package you built. Test on a machine (or VM/co
 | PKG-12 | Check processes while running and after quitting | The child is `flowcharts-engine` (Linux: `ps -ef \| grep flowcharts-engine`; Windows: Task Manager). No process remains after Quit. On Windows, **record** whether a console window flashes when the engine starts | | |
 | PKG-13 | Smoke script from a checkout: `uv run --no-sync python desktop/packaging/smoke_test.py <exe> <any .py>` (Linux without a desktop: prefix `xvfb-run -a`) | `… kept running for 8 s`, exit 0 | | |
 | PKG-14 | Start with only system directories on `PATH` plus Graphviz. Linux: `env -i HOME=$HOME DISPLAY=$DISPLAY XAUTHORITY=$XAUTHORITY XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR PATH=/usr/bin:/bin bin/flowcharts-desktop demo`. PowerShell: `$env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;C:\Program Files\Graphviz\bin"; .\flowcharts-desktop.exe demo` | Starts and charts. `DISPLAY` and `XAUTHORITY` must be set in your session (`echo $DISPLAY`); in PowerShell the `PATH` change lasts for the session, so run it in a new terminal | | |
-| PKG-15 | Without Graphviz | As APP-120: the app starts and explains that `dot` is missing | | |
+| PKG-15 | Without Graphviz (`Hide-Dot` in PowerShell, or a machine without Graphviz) | As APP-120: the app starts and explains that `dot` is missing | | |
 | PKG-16 | Rename `engine` to `engine-off`, start | **Record.** Without uv on `PATH`: `Could not find the analysis engine…`. With uv on `PATH` the app falls back to `uv run --project <the build machine's checkout path>`, which does not exist here; see [Q-9](#8-open-questions-to-confirm) | | |
 | PKG-17 | Run the integration test against the package from a checkout: `FLOWCHARTS_TEST_APP_DIR=<pkg>/bin ctest --test-dir build/desktop -R desktop-integration`; PowerShell: `$env:FLOWCHARTS_TEST_APP_DIR = '<pkg folder>'; ctest --test-dir build/desktop -C Release -R desktop-integration --output-on-failure` | Passes | | |
 
@@ -725,3 +736,5 @@ Report bugs as GitHub issues with:
 - **Expected** (from this guide) and **actual** result, with the full message text, the exit
   code and a screenshot for UI problems.
 - **Logs**: the CLI's stderr, or the Diagnostics pane's text (select all and copy).
+- **Privacy**: issues are public. Replace user names, private project names and other
+  sensitive parts of paths in commands, logs, Diagnostics text and screenshots before posting.
