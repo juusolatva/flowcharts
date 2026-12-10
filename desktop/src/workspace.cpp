@@ -1,8 +1,5 @@
 #include "workspace.h"
 
-#include <QHash>
-#include <QSet>
-
 #include <limits>
 
 namespace flowcharts {
@@ -34,6 +31,7 @@ bool Workspace::setSnapshot(const QJsonObject &snapshot, QString &error) {
         }
     }
     m_snapshot = snapshot;
+    m_calls = CallIndex(snapshot);
     return true;
 }
 
@@ -185,70 +183,6 @@ std::optional<ChartRef> Workspace::target(const ChartRef &ref, const QString &id
             return std::nullopt;
     }
     return result;
-}
-
-namespace {
-
-// One end of a snapshot edge, `[document index, qualname]`; nullopt when malformed.
-std::optional<ChartRef> edgeEnd(const QJsonValue &value) {
-    const auto end = value.toArray();
-    if (end.size() != 2 || !end[0].isDouble() || !end[1].isString())
-        return std::nullopt;
-    return ChartRef{end[0].toInt(), end[1].toString()};
-}
-
-// How many files define each chart name, counting a module chart as "<module>".
-QHash<QString, int> qualnameCounts(const QJsonArray &entries) {
-    QHash<QString, int> counts;
-    for (const auto &value : entries) {
-        const auto entry = value.toObject();
-        QSet<QString> names;
-        for (const auto &function : entry["functions"].toArray())
-            names.insert(function.toObject()["qualname"].toString());
-        if (entry["has_module"].toBool())
-            names.insert("<module>");
-        for (const auto &name : names)
-            ++counts[name];
-    }
-    return counts;
-}
-
-} // namespace
-
-QVector<FunctionLink> Workspace::links(const ChartRef &ref, bool fromCaller) const {
-    if (ref.document < 0)
-        return {};
-    const auto all = entries();
-    QHash<int, QString> keys;
-    for (const auto &value : all) {
-        const auto entry = value.toObject();
-        if (entry["doc"].isDouble())
-            keys.insert(entry["doc"].toInt(), entry["key"].toString());
-    }
-    const auto counts = qualnameCounts(all);
-    QVector<FunctionLink> result;
-    for (const auto &value : m_snapshot["edges"].toArray()) {
-        const auto edge = value.toArray();
-        if (edge.size() != 2)
-            continue;
-        const auto near = edgeEnd(edge[fromCaller ? 0 : 1]);
-        const auto far = edgeEnd(edge[fromCaller ? 1 : 0]);
-        if (!near || !far || !(*near == ref) || !keys.contains(far->document))
-            continue;
-        const auto label = counts.value(far->qualname) > 1
-                               ? QString("%1 (%2)").arg(far->qualname, keys[far->document])
-                               : far->qualname;
-        result.append({*far, label});
-    }
-    return result;
-}
-
-QVector<FunctionLink> Workspace::callers(const ChartRef &ref) const {
-    return links(ref, false);
-}
-
-QVector<FunctionLink> Workspace::callees(const ChartRef &ref) const {
-    return links(ref, true);
 }
 
 QStringList Workspace::diagnostics() const {

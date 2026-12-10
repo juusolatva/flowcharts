@@ -24,6 +24,8 @@ add_library(flowcharts-ui STATIC
     src/commandline.cpp src/commandline.h
     src/protocol.cpp src/protocol.h
     src/engineclient.cpp src/engineclient.h
+    src/chartref.h
+    src/callindex.cpp src/callindex.h
     src/workspace.cpp src/workspace.h
     src/drawing.cpp src/drawing.h
     src/graphlayout.cpp src/graphlayout.h
