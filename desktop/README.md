@@ -195,6 +195,18 @@ The app also does not yet have source syntax highlighting/editing, export dialog
 saved sessions or persisted window layout. Python analysis/CFG behavior and IR schema version 3
 are unchanged.
 
+Next steps, in the planned order:
+
+1. **AppImage for Linux.** The Linux archive's `bin/`, `lib/` and `plugins/` layout maps onto an
+   AppDir with few changes; Graphviz stays outside the package. CI builds and smoke-tests it
+   beside the `.tar.gz`.
+2. **Release uploads.** Pushing a version tag attaches the Windows ZIP, the Linux archive and
+   the AppImage to a GitHub Release, instead of leaving them as short-lived CI artifacts.
+3. **Remembered window state.** Reopen with the last window size and dock layout, and
+   optionally the last opened paths and chart options.
+4. **Export dialogs.** Save the shown chart as SVG, PNG or DOT, reusing the existing backends.
+5. **Source syntax highlighting** in the source pane.
+
 The native renderer implements the Graphviz drawing operations used by the existing DOT
 backends, not an arbitrary SVG/xdot viewer; unsupported drawing operations are reported rather
 than silently omitted.
