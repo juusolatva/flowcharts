@@ -117,11 +117,17 @@ cmake --build build/desktop --parallel
 ```
 
 It takes the chart options of the command line (`--variables`, `--no-parameters`,
-`--no-returns`, `--no-module`, `--max-label N`, `--exclude GLOB`). It requires Qt 6
-development files, a C++17 compiler, CMake, and the existing `uv`/Graphviz setup. This is a
-**development preview, not yet a self-contained installer**. See
-[`desktop/README.md`](desktop/README.md) for Linux/Windows builds, controls, tests and remaining
-work, and [`docs/desktop-protocol.md`](docs/desktop-protocol.md) for the replaceable engine interface.
+`--no-returns`, `--no-module`, `--max-label N`, `--exclude GLOB`). Building it requires Qt 6
+development files, a C++17 compiler, CMake, and the existing `uv`/Graphviz setup.
+
+Portable packages need neither Python nor Qt, only Graphviz: a ZIP for Windows and a `.tar.gz`
+for Linux, each with the app, its Qt libraries and a frozen copy of the engine. CI builds them
+for every change (the **Desktop** workflow's `flowcharts-desktop-Windows` and
+`flowcharts-desktop-Linux` artifacts). This is still a preview.
+
+See [`desktop/README.md`](desktop/README.md) for Linux/Windows builds, packaging, controls,
+tests and remaining work, and [`docs/desktop-protocol.md`](docs/desktop-protocol.md) for the
+replaceable engine interface.
 
 ## How code maps to the chart
 

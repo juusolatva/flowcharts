@@ -149,14 +149,49 @@ uv run --no-sync gcovr --root . --filter 'desktop/src/' \
 Test code is classified separately from production code in SonarQube; native application code
 is not excluded from coverage. Windows test reports are also saved as CTest text artifacts.
 
+## Release packages
+
+A package is a folder to unpack anywhere: the app, its Qt libraries and plugins, and the engine
+frozen with PyInstaller into `engine/` beside the executable, so it needs neither Python nor
+Qt. Graphviz is not included; users install it, as for the CLI's pictures. Windows gets a ZIP
+with `flowcharts-desktop.exe` at the top (and the MSVC runtime DLLs beside it), Linux a
+`.tar.gz` with `bin/flowcharts-desktop`, whose RUNPATH points at the packaged Qt. The Linux
+package runs where its build machine's glibc does (Ubuntu 24.04 in CI, so glibc 2.39 or later)
+and uses the X11 platform plugin, through XWayland on Wayland desktops.
+
+Without `--engine`, the app runs `engine/flowcharts-engine` when it sits beside the executable
+and this checkout's worker through `uv` otherwise.
+
+To build one, with a Qt of 6.5 or later that is not the system's (the deployment script copies
+only Qt libraries from outside the system directories; CI uses Qt 6.8.3 from `aqtinstall`):
+
+```sh
+uv sync --group packaging
+uv run --no-sync python desktop/packaging/freeze_engine.py
+cmake -S desktop -B build/package -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/gcc_64 \
+  -DFLOWCHARTS_PACKAGE=ON -DFLOWCHARTS_ENGINE_DIR=build/engine/flowcharts-engine
+cmake --build build/package --config Release --parallel
+cpack --config build/package/CPackConfig.cmake -C Release -B build/dist
+```
+
+To check it the way CI does, unpack it and run the real-worker integration tests against its
+engine, then start the app with only the system `PATH` (under `xvfb-run` on a headless Linux):
+
+```sh
+FLOWCHARTS_TEST_APP_DIR=/path/to/unpacked/bin ctest --test-dir build/package -R desktop-integration
+uv run --no-sync python desktop/packaging/smoke_test.py /path/to/unpacked/bin/flowcharts-desktop src/pyflowcharts/cli.py
+```
+
+The package's `README.txt` and `THIRD-PARTY-NOTICES.txt` come from `desktop/packaging/`, with
+the LGPL/GPL texts for Qt and ICU's licence in `licenses/`; the freeze script writes the
+engine's own `THIRD-PARTY-NOTICES.txt` from the licence files of what it bundles. Keep the
+version in `desktop/CMakeLists.txt` in step with `pyproject.toml`.
+
 ## Deliberately not finished yet
 
-This is a development build, **not yet a self-contained installer**. It currently needs `uv`,
-the checkout's Python environment, Graphviz and Qt libraries. Packaging must collect those
-runtimes/plugins and their license notices (or, later, the C++ analysis executable). Simply
-copying this development executable is not a portable distribution.
+There is no installer, AppImage, signing or release upload yet: packages are CI artifacts.
 
-The initial slice also does not yet have source syntax highlighting/editing, export dialogs,
+The app also does not yet have source syntax highlighting/editing, export dialogs,
 saved sessions or persisted window layout. Python analysis/CFG behavior and IR schema version 3
 are unchanged.
 
@@ -176,6 +211,7 @@ than silently omitted.
 - `charttree.*`: folders, files and charts of the chart tree, built from the snapshot entries.
 - `callspanel.*`: the open chart's callers and callees.
 - `mainwindow.*`, `mainwindow_data.cpp`: application shell and workspace/view coordination.
+- `packaging/`: the release package (CMake rules, engine freeze script, smoke test, notices).
 - `../src/pyflowcharts/desktop/`: temporary Python engine adapter, not analysis-engine changes.
 
 Qt API references: [Graphics View](https://doc.qt.io/qt-6/graphicsview.html),
