@@ -76,7 +76,8 @@ analysis engine, not a requirement to rewrite it now.
 - Native vector nodes, edges, labels and cluster boundaries, laid out by Graphviz.
 - Drag empty canvas space to pan, wheel to zoom, or use Fit / `Ctrl+0` and `Ctrl++` / `Ctrl+-`.
 - Select a flowchart node to highlight its source lines; click a source line to select the
-  smallest covering node in the current chart.
+  smallest covering node in the current chart. A line the chart does not cover opens the
+  smallest function around it, or the module chart for top-level code, and selects its node.
 - Double-click a call-graph node to open its chart. Double-click a flowchart node to open its
   callee when its resolved calls have exactly one distinct target.
 - The **Calls** pane lists the functions that call the open chart (**Called by**) and the
@@ -132,10 +133,10 @@ the checkout's Python environment, Graphviz and Qt libraries. Packaging must col
 runtimes/plugins and their license notices (or, later, the C++ analysis executable). Simply
 copying this development executable is not a portable distribution.
 
-The initial slice also does not yet have source syntax highlighting/editing, cross-function
-source-line navigation, chart-option controls, export dialogs, saved sessions or persisted
-window layout. The browser is not being removed until the replacement is ready. Python
-analysis/CFG behavior and IR schema version 3 are unchanged.
+The initial slice also does not yet have source syntax highlighting/editing, chart-option
+controls, export dialogs, saved sessions or persisted window layout. The browser is not being
+removed until the replacement is ready. Python analysis/CFG behavior and IR schema version 3
+are unchanged.
 
 The native renderer implements the Graphviz drawing operations used by the existing DOT
 backends, not an arbitrary SVG/xdot viewer; unsupported drawing operations are reported rather

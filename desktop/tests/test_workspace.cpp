@@ -173,6 +173,35 @@ private slots:
         QVERIFY(fixed->message.isEmpty());
         QCOMPARE(fixed->line, 0);
     }
+    void chartForLinePicksTheSmallestEnclosingFunctionElseTheModule() {
+        const auto span = [](const QString &name, int first, int last) {
+            return QJsonObject{{"qualname", name}, {"line", first}, {"end_line", last}};
+        };
+        auto snapshot = fixture();
+        snapshot["entries"] = QJsonArray{
+            QJsonObject{{"source", "/a.py"},
+                        {"doc", 0},
+                        {"has_module", true},
+                        {"functions", QJsonArray{span("outer", 1, 9), span("outer.inner", 3, 5),
+                                                 span("tie", 12, 13), span("tie2", 13, 14)}}},
+            QJsonObject{{"source", "/b.py"},
+                        {"doc", 1},
+                        {"has_module", false},
+                        {"functions", QJsonArray{span("g", 1, 2)}}},
+            QJsonObject{{"source", "/broken.py"}, {"doc", QJsonValue::Null}, {"error", "x"}}};
+        Workspace model;
+        QString error;
+        QVERIFY(model.setSnapshot(snapshot, error));
+        QVERIFY(model.chartForLine(0, 4) == ChartRef(0, "outer.inner"));
+        QVERIFY(model.chartForLine(0, 3) == ChartRef(0, "outer.inner"));
+        QVERIFY(model.chartForLine(0, 8) == ChartRef(0, "outer"));
+        QVERIFY(model.chartForLine(0, 13) == ChartRef(0, "tie"));
+        QVERIFY(model.chartForLine(0, 10) == ChartRef(0, "<module>"));
+        QVERIFY(model.chartForLine(1, 2) == ChartRef(1, "g"));
+        QVERIFY(!model.chartForLine(1, 7).has_value());
+        QVERIFY(!model.chartForLine(-1, 1).has_value());
+        QVERIFY(!model.chartForLine(5, 1).has_value());
+    }
     void choosesSmallestSpanAndKeepsFirstFinallyCopy() {
         Workspace model;
         QString error;

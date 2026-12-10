@@ -208,6 +208,89 @@ private slots:
         QVERIFY(message->isVisible());
         QVERIFY(!tree->isVisible());
     }
+    void sourceLinesOutsideTheChartOpenTheirFunction() {
+        if (QStandardPaths::findExecutable("uv").isEmpty())
+            QSKIP("uv is needed for the real Python worker integration test");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("lines.py");
+        writeSource(path, "def first():\n    return 1\n\n"
+                          "def second(value):\n    if value:\n        return 2\n    return 0\n\n"
+                          "print(first())\n");
+        const auto engine = defaultEngine();
+        MainWindow window(engine.program, engine.arguments, engine.workingDirectory);
+        window.show();
+        window.openPaths({path});
+        auto *graph = window.findChild<GraphView *>();
+        auto *source = window.findChild<SourceView *>();
+        auto *browser = window.findChild<ChartBrowser *>();
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "0#first"), 15000);
+        // The call graph has no source; a click on the empty pane keeps its selection.
+        graph->selectNode("0#first");
+        source->lineClicked(1);
+        QCOMPARE(graph->selectedNode(), QString("0#first"));
+        // A click before a chart opened from the tree is drawn selects its node once it is.
+        browser->chartSelected(0, "first");
+        source->lineClicked(2);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "first#start"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(graph->selectedNode().startsWith("first#L2"), 10000);
+
+        // A line of another function opens it and selects the line's node.
+        source->lineClicked(6);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "second#start"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(graph->selectedNode().startsWith("second#L6"), 10000);
+        QCOMPARE(source->extraSelections().size(), 1);
+        QCOMPARE(source->extraSelections().first().cursor.blockNumber(), 5);
+
+        // A second click while the opened chart is still being laid out wins.
+        source->lineClicked(1);
+        source->lineClicked(2);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "first#start"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(graph->selectedNode().startsWith("first#L2"), 10000);
+
+        // Top-level code opens the module chart.
+        source->lineClicked(9);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "<module>#start"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(graph->selectedNode().startsWith("<module>#L9"), 10000);
+
+        // Lines the shown chart covers select its node without navigating. The module chart's
+        // start node spans the file, and a def statement spans its function, as in the browser.
+        source->lineClicked(3);
+        QCOMPARE(graph->selectedNode(), QString("<module>#start"));
+        source->lineClicked(6);
+        QVERIFY(graph->selectedNode().startsWith("<module>#L4"));
+        QTest::qWait(300);
+        QVERIFY(hasNode(graph, "<module>#start"));
+
+        // The file view opens the function too.
+        // The tree's own spelling of the path, which is native on Windows.
+        const auto *tree = browser->findChild<QTreeView *>();
+        browser->fileSelected(tree->model()->index(1, 0).data(Qt::ToolTipRole).toString(), {});
+        QVERIFY(!hasNode(graph, "<module>#start"));
+        source->lineClicked(2);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "first#start"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(graph->selectedNode().startsWith("first#L2"), 10000);
+
+        // Without a module chart, a line outside every function only clears the selection.
+        const auto plain = directory.filePath("plain.py");
+        writeSource(plain, "def only():\n    pass\n\n# gap\n\ndef other():\n    pass\n");
+        window.openPaths({plain});
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "0#only"), 10000);
+        browser->chartSelected(0, "only");
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "only#start"), 10000);
+        source->lineClicked(2);
+        QVERIFY(!graph->selectedNode().isEmpty());
+        source->lineClicked(4);
+        QVERIFY(graph->selectedNode().isEmpty());
+        QTest::qWait(300);
+        QVERIFY(hasNode(graph, "only#start"));
+        // A newer click that clears the selection also wins over a pending one.
+        source->lineClicked(7);
+        source->lineClicked(4);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "other#start"), 10000);
+        QTest::qWait(300);
+        QVERIFY(graph->selectedNode().isEmpty());
+    }
     void defaultWorkerIgnoresLaunchDirectory() {
         if (QStandardPaths::findExecutable("uv").isEmpty())
             QSKIP("uv is needed for the real Python worker integration test");

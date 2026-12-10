@@ -135,6 +135,44 @@ QString Workspace::nodeForLine(const ChartRef &ref, int line) const {
     return best;
 }
 
+namespace {
+
+bool within(int line, int first, int last) {
+    return first <= line && line <= last;
+}
+
+// The smallest of an entry's functions whose lines include line, earliest on ties.
+std::optional<QString> smallestFunction(const QJsonObject &entry, int line) {
+    std::optional<QString> best;
+    int bestSpan = std::numeric_limits<int>::max();
+    for (const auto &value : entry["functions"].toArray()) {
+        const auto span = value.toObject();
+        const int first = span["line"].toInt();
+        const int last = span["end_line"].toInt();
+        if (within(line, first, last) && last - first < bestSpan) {
+            best = span["qualname"].toString();
+            bestSpan = last - first;
+        }
+    }
+    return best;
+}
+
+} // namespace
+
+std::optional<ChartRef> Workspace::chartForLine(int document, int line) const {
+    for (const auto &value : entries()) {
+        const auto entry = value.toObject();
+        if (!entry["doc"].isDouble() || entry["doc"].toInt() != document)
+            continue;
+        if (const auto function = smallestFunction(entry, line))
+            return ChartRef{document, *function};
+        if (entry["has_module"].toBool())
+            return ChartRef{document, "<module>"};
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 std::optional<ChartRef> Workspace::findChart(const QString &source, const QString &qualname) const {
     const auto docs = m_snapshot["documents"].toArray();
     for (int i = 0; i < docs.size(); ++i) {

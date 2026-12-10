@@ -74,10 +74,7 @@ void MainWindow::connectViews() {
         if (auto target = m_workspace.target(m_current, id))
             showChart(*target);
     });
-    connect(m_source, &SourceView::lineClicked, this, [this](int line) {
-        if (m_hasChart && m_current.document >= 0)
-            m_graph->selectNode(m_workspace.nodeForLine(m_current, line));
-    });
+    connect(m_source, &SourceView::lineClicked, this, &MainWindow::openLine);
 }
 
 void MainWindow::connectEngine() {
@@ -158,12 +155,11 @@ void MainWindow::buildActions() {
     file->addSeparator();
     file->addAction("&Quit", QKeySequence::Quit, this, &QWidget::close);
     toolbar->addSeparator();
-    m_back = toolbar->addAction("Back", this, [this] { navigate(-1); });
-    m_back->setShortcut(QKeySequence::Back);
-    m_forward = toolbar->addAction("Forward", this, [this] { navigate(1); });
-    m_forward->setShortcut(QKeySequence::Forward);
-    m_back->setEnabled(false);
-    m_forward->setEnabled(false);
+    m_history.back = toolbar->addAction("Back", this, [this] { navigate(-1); });
+    m_history.back->setShortcut(QKeySequence::Back);
+    m_history.forward = toolbar->addAction("Forward", this, [this] { navigate(1); });
+    m_history.forward->setShortcut(QKeySequence::Forward);
+    m_history.updateActions();
     toolbar->addAction("Call graph", this, [this] { showChart({}); });
     toolbar->addSeparator();
     auto *view = menuBar()->addMenu("&View");

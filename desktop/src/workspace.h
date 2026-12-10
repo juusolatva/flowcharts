@@ -35,6 +35,9 @@ public:
     // One line naming a node: a flowchart node's label, or a call-graph node's function.
     QString nodeTitle(const ChartRef &ref, const QString &id) const;
     QString nodeForLine(const ChartRef &ref, int line) const;
+    // The chart a source line of a document belongs to: the smallest function around it
+    // (earliest on ties), else the module chart when the file has one.
+    std::optional<ChartRef> chartForLine(int document, int line) const;
     std::optional<ChartRef> findChart(const QString &source, const QString &qualname) const;
     std::optional<ChartRef> target(const ChartRef &ref, const QString &node) const;
     // The charts with a linked call to ref, and the function charts ref calls, in the
