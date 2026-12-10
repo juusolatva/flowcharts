@@ -229,8 +229,11 @@ private slots:
         graph->selectNode("0#first");
         source->lineClicked(1);
         QCOMPARE(graph->selectedNode(), QString("0#first"));
+        // A click before a chart opened from the tree is drawn selects its node once it is.
         browser->chartSelected(0, "first");
+        source->lineClicked(2);
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "first#start"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(graph->selectedNode().startsWith("first#L2"), 10000);
 
         // A line of another function opens it and selects the line's node.
         source->lineClicked(6);
@@ -270,7 +273,7 @@ private slots:
 
         // Without a module chart, a line outside every function only clears the selection.
         const auto plain = directory.filePath("plain.py");
-        writeSource(plain, "def only():\n    pass\n\n# end\n");
+        writeSource(plain, "def only():\n    pass\n\n# gap\n\ndef other():\n    pass\n");
         window.openPaths({plain});
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "0#only"), 10000);
         browser->chartSelected(0, "only");
@@ -281,6 +284,12 @@ private slots:
         QVERIFY(graph->selectedNode().isEmpty());
         QTest::qWait(300);
         QVERIFY(hasNode(graph, "only#start"));
+        // A newer click that clears the selection also wins over a pending one.
+        source->lineClicked(7);
+        source->lineClicked(4);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "other#start"), 10000);
+        QTest::qWait(300);
+        QVERIFY(graph->selectedNode().isEmpty());
     }
     void defaultWorkerIgnoresLaunchDirectory() {
         if (QStandardPaths::findExecutable("uv").isEmpty())

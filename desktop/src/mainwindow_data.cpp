@@ -208,8 +208,8 @@ void MainWindow::openLine(int line) {
         return; // The call graph, or a file that could not be read: no source lines.
     if (m_hasChart) {
         if (const auto id = m_workspace.nodeForLine(m_current, line); !id.isEmpty()) {
-            // Until the chart an earlier click opened is drawn, remember the newer line.
-            if (m_pendingLine > 0)
+            // Until the shown chart is drawn, remember the line to select.
+            if (m_graph->chartKey() != m_workspace.key(m_current))
                 m_pendingLine = line;
             else
                 m_graph->selectNode(id);
@@ -219,6 +219,7 @@ void MainWindow::openLine(int line) {
     // A chart's start node spans all of it, so the target is never the chart shown.
     const auto target = m_workspace.chartForLine(document, line);
     if (!target) {
+        m_pendingLine = 0;
         m_graph->selectNode({});
         return;
     }
