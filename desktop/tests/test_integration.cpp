@@ -293,6 +293,46 @@ private slots:
         QTest::qWait(300);
         QVERIFY(graph->selectedNode().isEmpty());
     }
+    void chartOptionsReanalyseAndKeepTheOpenChart() {
+        if (QStandardPaths::findExecutable("uv").isEmpty())
+            QSKIP("uv is needed for the real Python worker integration test");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        writeSource(directory.filePath("opts.py"),
+                    "def caller(value):\n    return value\n\nprint(caller(1))\n");
+        writeSource(directory.filePath("skipped_test.py"), "def ignored():\n    pass\n");
+        const auto engine = defaultEngine();
+        MainWindow window(engine.program, engine.arguments, engine.workingDirectory);
+        ChartSettings settings;
+        settings.exclude = {"*_test.py"};
+        window.setChartSettings(settings);
+        window.show();
+        window.openPaths({directory.path()});
+        auto *graph = window.findChild<GraphView *>();
+        auto *browser = window.findChild<ChartBrowser *>();
+        const auto *tree = browser->findChild<QTreeView *>();
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "0#caller"), 15000);
+        // The excluded file is not in the workspace.
+        QCOMPARE(tree->model()->rowCount(), 2);
+        const auto file = tree->model()->index(1, 0);
+        QCOMPARE(file.data().toString(), QString("opts.py"));
+        QCOMPARE(tree->model()->index(1, 0, file).data().toString(), QString("<module>"));
+        browser->chartSelected(0, "caller");
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "caller#start"), 10000);
+
+        QAction *module = nullptr;
+        for (auto *action : window.findChildren<QAction *>()) {
+            if (action->objectName() == "showModule")
+                module = action;
+        }
+        QVERIFY(module && module->isChecked());
+        module->trigger();
+        QTRY_COMPARE_WITH_TIMEOUT(tree->model()->rowCount(tree->model()->index(1, 0)), 1, 10000);
+        QCOMPARE(tree->model()->index(0, 0, tree->model()->index(1, 0)).data().toString(),
+                 QString("caller"));
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "caller#start"), 10000);
+        QCOMPARE(tree->currentIndex().data().toString(), QString("caller"));
+    }
     void defaultWorkerIgnoresLaunchDirectory() {
         if (QStandardPaths::findExecutable("uv").isEmpty())
             QSKIP("uv is needed for the real Python worker integration test");

@@ -35,7 +35,18 @@ void MainWindow::openPaths(const QStringList &paths) {
     m_requests.refresh = -1;
     m_requests.refreshError.clear();
     m_history.updateActions();
-    m_requests.open = m_engine.request("open", {{"paths", QJsonArray::fromStringList(m_paths)}});
+    m_requests.open = m_engine.request("open", m_chartOptions.settings.openParams(m_paths));
+}
+
+void MainWindow::reopen() {
+    if (m_paths.isEmpty())
+        return;
+    // The workspace and history stay: applySnapshot() finds the shown chart again by file and
+    // name, as after a refresh. Answers to the previous workspace's requests are ignored.
+    m_requests.graph = -1;
+    m_requests.refresh = -1;
+    m_requests.refreshError.clear();
+    m_requests.open = m_engine.request("open", m_chartOptions.settings.openParams(m_paths));
 }
 
 void MainWindow::acceptResult(qint64 id, const QString &method, const QJsonObject &result) {

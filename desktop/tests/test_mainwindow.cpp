@@ -2,7 +2,9 @@
 #include "mainwindow.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QDockWidget>
+#include <QInputDialog>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QStatusBar>
@@ -121,6 +123,72 @@ private slots:
             QVERIFY(label);
             QCOMPARE(label->textFormat(), Qt::PlainText);
         }
+    }
+    void openSendsChartSettingsAndTheMenuReopensWithChanges() {
+        MainWindow window(fakeEngine(), {"--report-open"});
+        window.show();
+        const auto *text =
+            window.findChild<QDockWidget *>("diagnosticsDock")->findChild<QPlainTextEdit *>();
+        ChartSettings settings;
+        settings.variables = true;
+        settings.exclude = {"tests/"};
+        window.setChartSettings(settings);
+        QVERIFY(text->toPlainText().isEmpty()); // nothing is open yet
+        window.openPaths({"/project"});
+        QTRY_VERIFY(text->toPlainText().contains(R"("show_variables":true)"));
+        QVERIFY(text->toPlainText().contains(R"("exclude":["tests/"])"));
+        QVERIFY(text->toPlainText().contains(R"("paths":[)"));
+        QMap<QString, QAction *> actions;
+        for (auto *action : window.findChildren<QAction *>())
+            actions[action->objectName()] = action;
+        QVERIFY(actions["showVariables"]->isChecked());
+        QVERIFY(actions["showParameters"]->isChecked());
+        QVERIFY(actions["showReturns"]->isChecked());
+        QVERIFY(actions["showModule"]->isChecked());
+        QVERIFY(actions.contains("maxLabelLength"));
+        actions["showModule"]->trigger();
+        QTRY_VERIFY(text->toPlainText().contains(R"("show_module":false)"));
+        QVERIFY(text->toPlainText().contains(R"("show_variables":true)"));
+        QVERIFY(text->toPlainText().contains(R"("exclude":["tests/"])"));
+        QVERIFY(!window.chartSettings().module);
+        // Settings given in code update the menu too.
+        settings.returns = false;
+        window.setChartSettings(settings);
+        QVERIFY(!actions["showReturns"]->isChecked());
+        QVERIFY(actions["showModule"]->isChecked());
+        QTRY_VERIFY(text->toPlainText().contains(R"("show_returns":false)"));
+    }
+    void maxLabelDialogReopensOnlyWithANewLength() {
+        MainWindow window(fakeEngine(), {"--report-open"});
+        window.show();
+        const auto *text =
+            window.findChild<QDockWidget *>("diagnosticsDock")->findChild<QPlainTextEdit *>();
+        window.openPaths({"/project"});
+        QTRY_VERIFY(text->toPlainText().contains(R"("max_label_length":60)"));
+        QAction *action = nullptr;
+        for (auto *candidate : window.findChildren<QAction *>()) {
+            if (candidate->objectName() == "maxLabelLength")
+                action = candidate;
+        }
+        QVERIFY(action);
+        QVERIFY(action->text().contains("(60)"));
+        // Answers the modal dialog the action opens.
+        const auto answer = [](bool accept, int value) {
+            QTimer::singleShot(0, [accept, value] {
+                auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+                QVERIFY(dialog);
+                dialog->setIntValue(value);
+                accept ? dialog->accept() : dialog->reject();
+            });
+        };
+        answer(false, 25);
+        action->trigger();
+        QCOMPARE(window.chartSettings().maxLabel, 60);
+        answer(true, 25);
+        action->trigger();
+        QCOMPARE(window.chartSettings().maxLabel, 25);
+        QVERIFY(action->text().contains("(25)"));
+        QTRY_VERIFY(text->toPlainText().contains(R"("max_label_length":25)"));
     }
     void failedOpenReplacesAnalysingPlaceholder() {
         MainWindow window(fakeEngine(), {"--open-fails"});

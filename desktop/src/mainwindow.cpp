@@ -8,6 +8,7 @@
 #include <QAction>
 #include <QDockWidget>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMenuBar>
 #include <QPlainTextEdit>
@@ -176,6 +177,65 @@ void MainWindow::buildActions() {
     view->addAction(m_diagnosticsDock->toggleViewAction());
     auto *search = view->addAction("&Search charts", m_browser, &ChartBrowser::focusSearch);
     search->setShortcut(QKeySequence::Find);
+    buildChartOptionsMenu(view);
+}
+
+void MainWindow::buildChartOptionsMenu(QMenu *view) {
+    view->addSeparator();
+    auto *menu = view->addMenu("&Chart options");
+    menu->setObjectName("chartOptionsMenu");
+    m_chartOptions.variables =
+        addChartOption(menu, "showVariables", "Show &variables", &ChartSettings::variables);
+    m_chartOptions.parameters =
+        addChartOption(menu, "showParameters", "Show &parameters", &ChartSettings::parameters);
+    m_chartOptions.returns =
+        addChartOption(menu, "showReturns", "Show &returns", &ChartSettings::returns);
+    m_chartOptions.module =
+        addChartOption(menu, "showModule", "&Module chart", &ChartSettings::module);
+    menu->addSeparator();
+    m_chartOptions.maxLabel = menu->addAction("Max &label length…", this, &MainWindow::askMaxLabel);
+    m_chartOptions.maxLabel->setObjectName("maxLabelLength");
+    m_chartOptions.syncActions();
+}
+
+QAction *MainWindow::addChartOption(QMenu *menu, const QString &name, const QString &text,
+                                    bool ChartSettings::*field) {
+    auto *action = menu->addAction(text);
+    action->setObjectName(name);
+    action->setCheckable(true);
+    connect(action, &QAction::toggled, this, [this, field](bool on) {
+        if (m_chartOptions.settings.*field == on)
+            return; // syncActions() showing the settings, not a change
+        m_chartOptions.settings.*field = on;
+        reopen();
+    });
+    return action;
+}
+
+void MainWindow::ChartOptions::syncActions() const {
+    variables->setChecked(settings.variables);
+    parameters->setChecked(settings.parameters);
+    returns->setChecked(settings.returns);
+    module->setChecked(settings.module);
+    maxLabel->setText(QString("Max &label length (%1)…").arg(settings.maxLabel));
+}
+
+void MainWindow::askMaxLabel() {
+    bool ok = false;
+    const int length = QInputDialog::getInt(this, "Max label length",
+                                            "Truncate node labels to this many characters:",
+                                            m_chartOptions.settings.maxLabel, 1, 100000, 1, &ok);
+    if (!ok || length == m_chartOptions.settings.maxLabel)
+        return;
+    m_chartOptions.settings.maxLabel = length;
+    m_chartOptions.syncActions();
+    reopen();
+}
+
+void MainWindow::setChartSettings(const ChartSettings &settings) {
+    m_chartOptions.settings = settings;
+    m_chartOptions.syncActions();
+    reopen();
 }
 
 void MainWindow::restartEngine() {

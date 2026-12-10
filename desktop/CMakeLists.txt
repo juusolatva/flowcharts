@@ -21,6 +21,7 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
 include(CTest)
 
 add_library(flowcharts-ui STATIC
+    src/chartsettings.cpp src/chartsettings.h
     src/commandline.cpp src/commandline.h
     src/protocol.cpp src/protocol.h
     src/engineclient.cpp src/engineclient.h
@@ -77,4 +78,5 @@ if(BUILD_TESTING)
     set_target_properties(fake-engine PROPERTIES WIN32_EXECUTABLE FALSE)
     add_dependencies(test-engineclient fake-engine)
     add_dependencies(test-mainwindow fake-engine)
+    add_dependencies(test-commandline flowcharts-desktop)
 endif()
