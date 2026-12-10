@@ -97,6 +97,10 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 - Make small commits, one logical change each, with Conventional Commit messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`).
 - Don't commit generated output (`flowcharts/`, `*.svg`/`*.png` outside `docs/`).
 
+## CodeScene
+
+After changing code, run `code_health_review` on the changed files. If Code Health drops, fix the issues, run the review again, and use `code_health_score` to confirm the result. Before finishing, run `pre_commit_code_health_safeguard` and only stop when it passes.
+
 ## Known simplifications (not bugs)
 
 - Handlers are assumed to catch whatever reaches them: the uncaught path out of a `try` with handlers is not drawn, and the `try` node itself has no exception edges.
