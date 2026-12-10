@@ -27,7 +27,7 @@ add_library(flowcharts-ui STATIC
     src/engineclient.cpp src/engineclient.h
     src/chartref.h
     src/callindex.cpp src/callindex.h
-    src/workspace.cpp src/workspace.h
+    src/workspace.cpp src/workspace_calls.cpp src/workspace.h
     src/drawing.cpp src/drawing.h
     src/graphlayout.cpp src/graphlayout.h
     src/graphview.cpp src/graphview.h
