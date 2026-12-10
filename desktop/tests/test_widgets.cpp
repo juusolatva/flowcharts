@@ -193,7 +193,7 @@ private slots:
     void callsPanelShowsMessagesInsteadOfAnEmptyTree() {
         CallsPanel panel;
         panel.show();
-        auto *tree = panel.findChild<QTreeWidget *>();
+        const auto *tree = panel.findChild<QTreeWidget *>();
         const auto *message = panel.findChild<QLabel *>();
         panel.setLinks({{{1, "g"}, "g"}}, {{{1, "h"}, "h"}});
         panel.showMessage("Open a function");

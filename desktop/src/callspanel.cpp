@@ -6,7 +6,8 @@
 
 namespace flowcharts {
 namespace {
-enum Role { DocumentRole = Qt::UserRole + 1, QualnameRole };
+constexpr int DocumentRole = Qt::UserRole + 1;
+constexpr int QualnameRole = Qt::UserRole + 2;
 } // namespace
 
 CallsPanel::CallsPanel(QWidget *parent)
