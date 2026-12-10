@@ -620,7 +620,7 @@ Fake engines are in `fixtures/engines/`. Start them with
 | APP-112 | `exit_early.py` | `The analysis engine exited (code 3).` followed by `fake engine: giving up`; status `Engine disconnected`. The graph area stays at `Analysing source files…` (seen on Linux; [Q-3](#8-open-questions-to-confirm)) | | |
 | APP-113 | `garbage.py` | `Invalid JSON response from engine: …`; engine disconnected | | |
 | APP-114 | `old_protocol.py` | `Incompatible engine protocol; this GUI requires protocol version 2` | | |
-| APP-115 | `hang.py` | **Record.** The status goes to `Working…` and the graph area stays at `Analysing source files…`; nothing times out ([Q-2](#8-open-questions-to-confirm)). File → Restart analysis engine and Quit must still work | | |
+| APP-115 | `hang.py` | **Record.** The status goes to `Working…` and the graph area stays at `Analysing source files…`; nothing times out, by design (`docs/desktop-protocol.md`: `open` and `refresh` have no client deadline). File → Restart analysis engine and Quit must still work | | |
 | APP-116 | With the real engine running, kill it (Linux `pkill -f pyflowcharts.desktop`, package `pkill -f flowcharts-engine`; Windows: Task Manager → end `python.exe` or `flowcharts-engine.exe`) | Within a second: `Engine disconnected`; Diagnostics `The analysis engine exited (code N).` or `The analysis engine crashed.` with its last error output. Charts already drawn stay visible | | |
 | APP-117 | After APP-116: File → Restart analysis engine | The workspace is cleared, the engine starts again, the same paths are reopened (showing the call graph, as after Reload) and the status returns to `Ready` | | |
 | APP-118 | Click quickly through many charts in the tree | Only the last one is drawn; no stale charts flash, no errors | | |
@@ -701,7 +701,6 @@ and report them.
 
 | ID | Question | Where it shows |
 |---|---|---|
-| Q-2 | The desktop app's 120 s watchdog is armed when the engine starts but stopped when the first request is sent; afterwards only graph requests are covered. An engine that never answers `open` or `refresh` leaves the app at `Working…` forever. `docs/desktop-protocol.md` says the watchdog covers engine startup | APP-115 |
 | Q-3 | After a fatal engine error the graph area keeps its previous text (for example `Analysing source files…`); the error is only in Diagnostics and the status bar | APP-112 |
 | Q-4 | Live refresh relies partly on `st_ctime` as the inode change time. On Windows it is the creation time, so a same-size edit with a restored timestamp may go unnoticed until Reload (Python has deprecated this meaning of `st_ctime` on Windows, so record the Python version) | APP-98 |
 | Q-5 | Directory walks skip symlinked directories, but a Windows junction is not a symlink to `Path.is_symlink()`. A junction in a walked tree may be descended, and one pointing at an ancestor may loop | CLI-61 |
@@ -710,8 +709,10 @@ and report them.
 | Q-9 | A package whose `engine` folder is missing falls back to `uv run --project <path baked in at build time>`; on another machine that path does not exist | PKG-16 |
 
 Resolved since the guide was written: Q-1 (text outputs now use LF line endings on Windows
-too) and Q-7 (the missing-Graphviz hint suits the platform, and the README has Windows install
-steps). Their tests above describe the fixed behaviour.
+too), Q-2 (by design: `open` and `refresh` have no client deadline, because a hung engine
+cannot be told from a slow one; `docs/desktop-protocol.md` now says so precisely) and Q-7 (the
+missing-Graphviz hint suits the platform, and the README has Windows install steps). Their
+tests above describe the current behaviour.
 
 ## 9. Recording results and reporting bugs
 
