@@ -42,7 +42,7 @@ void reportLaunchError(const QString &message) {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName("flowcharts-desktop");
-    QCoreApplication::setApplicationVersion("0.1.0");
+    QCoreApplication::setApplicationVersion(FLOWCHARTS_VERSION);
     QCoreApplication::setOrganizationName("Flowcharts");
     QCommandLineParser parser;
     flowcharts::configureCommandLine(parser);

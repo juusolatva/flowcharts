@@ -52,7 +52,8 @@ target_link_libraries(flowcharts-desktop PRIVATE flowcharts-ui)
 # Development launcher, used when no bundled engine sits beside the executable.
 get_filename_component(FLOWCHARTS_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 target_compile_definitions(flowcharts-desktop PRIVATE
-    FLOWCHARTS_PROJECT_DIR="${FLOWCHARTS_PROJECT_DIR}")
+    FLOWCHARTS_PROJECT_DIR="${FLOWCHARTS_PROJECT_DIR}"
+    FLOWCHARTS_VERSION="${PROJECT_VERSION}")
 
 if(FLOWCHARTS_PACKAGE)
     include(packaging/package.cmake)
