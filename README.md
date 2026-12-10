@@ -166,6 +166,8 @@ uv run pyright         # type check
 ctest --test-dir build/desktop --output-on-failure   # desktop app tests, after building it
 ```
 
+[`TESTING.md`](TESTING.md) is the manual test plan for the CLI, the desktop app and the release packages on Linux and Windows.
+
 The architecture is frontend (tree-sitter, Python only for now) → language-neutral CFG engine → IR → backends (JSON, Graphviz, Mermaid). See `AGENTS.md` for the architecture and project rules.
 
 ## License
