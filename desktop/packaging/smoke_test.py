@@ -31,6 +31,8 @@ KEPT = (
     "APPDATA",
     "LOCALAPPDATA",
 )
+# Seconds the app gets to quit once asked to, before it is killed.
+TERMINATE_GRACE = 5.0
 
 
 def clean_environment(environment: dict[str, str]) -> dict[str, str]:
@@ -68,7 +70,11 @@ def main(argv: list[str] | None = None) -> int:
         code = process.wait(timeout=args.seconds)
     except subprocess.TimeoutExpired:
         process.terminate()
-        process.wait(timeout=10)
+        try:
+            process.wait(timeout=TERMINATE_GRACE)
+        except subprocess.TimeoutExpired:  # a modal dialog or a hang
+            process.kill()
+            process.wait()
         print(f"{args.app.name} kept running for {args.seconds:g} s")
         return 0
     print(f"{args.app.name} exited after starting, with code {code:#x}", file=sys.stderr)

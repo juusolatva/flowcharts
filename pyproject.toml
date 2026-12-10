@@ -51,6 +51,6 @@ venv = ".venv"
 extraPaths = ["src", "tests"]
 
 [tool.coverage.run]
-source = ["src"]
+source = ["src", "desktop/packaging"]
 branch = true
 relative_files = true
