@@ -67,4 +67,13 @@ bool parseLayout(const QJsonObject &json, GraphLayout &graph, QString &error) {
     return true;
 }
 
+void markCalls(GraphLayout &graph, const QSet<QString> &ids) {
+    for (auto &node : graph.nodes) {
+        if (!ids.contains(node.id))
+            continue;
+        for (auto &primitive : node.drawing.primitives)
+            primitive.font.setUnderline(primitive.isText);
+    }
+}
+
 } // namespace flowcharts

@@ -91,9 +91,11 @@ The chart flags of `pyflowcharts explore` set the starting chart options: `--var
 - Drag empty canvas space to pan, wheel to zoom, or use Fit / `Ctrl+0` and `Ctrl++` / `Ctrl+-`.
 - Select a flowchart node to highlight its source lines and show its line range in the status
   bar; the **Calls** pane then lists what the node calls, each linked target leading to its
-  chart. Click a source line to select the
-  smallest covering node in the current chart. A line the chart does not cover opens the
-  smallest function around it, or the module chart for top-level code, and selects its node.
+  chart. Click a source line to select the smallest covering node in the current chart. A line
+  the chart does not cover opens the smallest function around it, or the module chart for
+  top-level code, and selects its node.
+- Nodes with a linked call have underlined labels. A node's tooltip gives its lines and, when
+  double-click leads somewhere, the chart it opens.
 - Double-click a call-graph node to open its chart. Double-click a flowchart node to open its
   callee when its resolved calls have exactly one distinct target.
 - The **Calls** pane lists the functions that call the open chart (**Called by**) and the

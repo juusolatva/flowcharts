@@ -4,6 +4,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSet>
 #include <optional>
 
 namespace flowcharts {
@@ -61,6 +62,10 @@ public:
     std::optional<ChartRef> target(const ChartRef &ref, const QString &node) const;
     // What a flowchart node spans and calls; empty for the call graph and unknown nodes.
     NodeDetails nodeDetails(const ChartRef &ref, const QString &id) const;
+    // The flowchart nodes with a linked call; none for the call graph.
+    QSet<QString> nodesWithCalls(const ChartRef &ref) const;
+    // A node's lines and, when double-click opens a chart, which one.
+    QString nodeTooltip(const ChartRef &ref, const QString &id) const;
     // The charts with a linked call to ref, and the function charts ref calls, in the
     // engine's edge order. Empty for the call graph and for charts no edge names.
     QVector<FunctionLink> callers(const ChartRef &ref) const { return m_calls.callers(ref); }

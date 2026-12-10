@@ -74,6 +74,9 @@ void MainWindow::acceptGraph(const QJsonObject &result) {
         reportError(error);
         return;
     }
+    for (auto &node : graph.nodes)
+        node.tooltip = m_workspace.nodeTooltip(m_current, node.id);
+    markCalls(graph, m_workspace.nodesWithCalls(m_current));
     m_graph->setGraph(graph, m_workspace.key(m_current));
     if (m_pendingLine > 0)
         m_graph->selectNode(m_workspace.nodeForLine(m_current, std::exchange(m_pendingLine, 0)));

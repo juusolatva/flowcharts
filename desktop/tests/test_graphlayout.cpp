@@ -43,6 +43,20 @@ private slots:
                              graph, error));
         QVERIFY(error.contains("unsupported"));
     }
+    void nodesWithCallsGetUnderlinedLabels() {
+        Primitive outline;
+        outline.path.addRect(0, 0, 10, 10);
+        Primitive label;
+        label.isText = true;
+        label.text = "g()";
+        GraphLayout graph;
+        graph.nodes = {{"calls", {{outline, label}, {}, {}}},
+                       {"plain", {{outline, label}, {}, {}}}};
+        markCalls(graph, {"calls", "elsewhere"});
+        QVERIFY(graph.nodes[0].drawing.primitives[1].font.underline());
+        QVERIFY(!graph.nodes[0].drawing.primitives[0].font.underline());
+        QVERIFY(!graph.nodes[1].drawing.primitives[1].font.underline());
+    }
     void emptyCallgraphIsValid() {
         GraphLayout graph;
         QString error;

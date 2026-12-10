@@ -98,4 +98,25 @@ NodeDetails Workspace::nodeDetails(const ChartRef &ref, const QString &id) const
     return result;
 }
 
+QSet<QString> Workspace::nodesWithCalls(const ChartRef &ref) const {
+    QSet<QString> result;
+    if (ref.document < 0)
+        return result;
+    for (const auto &value : chart(ref)["calls"].toArray()) {
+        if (const auto call = value.toObject(); call["target"].isObject())
+            result.insert(call["node"].toString());
+    }
+    return result;
+}
+
+QString Workspace::nodeTooltip(const ChartRef &ref, const QString &id) const {
+    QStringList lines;
+    if (ref.document >= 0)
+        lines.append(lineLabel(node(ref, id)["location"]));
+    if (const auto opens = target(ref, id))
+        lines.append("Double-click to open " + opens->qualname);
+    lines.removeAll(QString());
+    return lines.join('\n');
+}
+
 } // namespace flowcharts

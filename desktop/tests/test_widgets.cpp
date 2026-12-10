@@ -2,9 +2,11 @@
 #include "graphview.h"
 #include "sourceview.h"
 
+#include <QGraphicsItem>
 #include <QLabel>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QTextDocument>
 #include <QTreeWidget>
 #include <QtTest>
 
@@ -23,6 +25,21 @@ static GraphLayout graph() {
 class WidgetsTest : public QObject {
     Q_OBJECT
 private slots:
+    void nodeTooltipsArePlainText() {
+        GraphView view;
+        auto layout = graph();
+        layout.nodes[0].tooltip = "<module> calls <b>g</b>";
+        layout.nodes.append({"quiet", layout.nodes[0].drawing, {}});
+        view.setGraph(layout, "a.py/f");
+        QStringList tips;
+        for (const auto *item : view.scene()->items()) {
+            if (item->data(0).toString() == "node")
+                tips.prepend(item->toolTip());
+            else if (item->data(0).toString() == "quiet")
+                tips.append(item->toolTip());
+        }
+        QCOMPARE(tips, QStringList({Qt::convertFromPlainText("<module> calls <b>g</b>"), ""}));
+    }
     void retainsZoomAndSelectionOnlyForSameChart() {
         GraphView view;
         view.resize(600, 400);

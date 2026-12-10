@@ -7,6 +7,7 @@
 #include <QPainter>
 #include <QSignalBlocker>
 #include <QStyleOptionGraphicsItem>
+#include <QTextDocument>
 #include <QWheelEvent>
 #include <cmath>
 
@@ -24,12 +25,16 @@ QColor themed(QColor color, const QPalette &palette) {
 
 class DrawingItem : public QGraphicsItem {
 public:
-    explicit DrawingItem(const Drawing &drawing, const QString &id = {}) : m_drawing(drawing) {
+    explicit DrawingItem(const Drawing &drawing, const QString &id = {},
+                         const QString &tooltip = {})
+        : m_drawing(drawing) {
         setData(0, id);
         if (!id.isEmpty()) {
             setFlag(ItemIsSelectable);
             setCursor(Qt::PointingHandCursor);
-            setToolTip(id);
+            // Escaped: labels come from source code and must never be read as markup.
+            if (!tooltip.isEmpty())
+                setToolTip(Qt::convertFromPlainText(tooltip));
         } else {
             setAcceptedMouseButtons(Qt::NoButton);
         }
@@ -119,7 +124,7 @@ void GraphView::setGraph(const GraphLayout &graph, const QString &key) {
             scene()->addItem(item);
         }
         for (const auto &node : graph.nodes) {
-            auto *item = new DrawingItem(node.drawing, node.id);
+            auto *item = new DrawingItem(node.drawing, node.id, node.tooltip);
             scene()->addItem(item);
             m_nodes.insert(node.id, item);
         }
