@@ -23,6 +23,18 @@ struct FileView {
     int line = 0;
 };
 
+// A chart a node's call is linked to; chart is set when exactly one chart is that target.
+struct NodeCall {
+    QString label; // "module.qualname", or the qualname alone without a module
+    std::optional<ChartRef> chart;
+};
+
+struct NodeDetails {
+    QString lines;           // "line N", "lines N–M", or empty for nodes without a location
+    QVector<NodeCall> calls; // distinct linked targets, in call order
+    QStringList unlinked;    // the text of the calls linked to nothing
+};
+
 // Semantic data only. Geometry, widget state and subprocess management live elsewhere.
 class Workspace {
 public:
@@ -47,6 +59,8 @@ public:
     std::optional<ChartRef> chartForLine(int document, int line) const;
     std::optional<ChartRef> findChart(const QString &source, const QString &qualname) const;
     std::optional<ChartRef> target(const ChartRef &ref, const QString &node) const;
+    // What a flowchart node spans and calls; empty for the call graph and unknown nodes.
+    NodeDetails nodeDetails(const ChartRef &ref, const QString &id) const;
     // The charts with a linked call to ref, and the function charts ref calls, in the
     // engine's edge order. Empty for the call graph and for charts no edge names.
     QVector<FunctionLink> callers(const ChartRef &ref) const { return m_calls.callers(ref); }
@@ -56,7 +70,11 @@ private:
     QJsonObject document(int index) const;
     std::optional<ChartRef> callGraphTarget(const QString &id) const;
     // Adds the chart a linked call target names; false if it differs from one found earlier.
+    // The calls written in a node of a flowchart, in order.
+    QVector<QJsonObject> nodeCalls(const ChartRef &ref, const QString &id) const;
     bool addCallTarget(const QJsonObject &target, std::optional<ChartRef> &result) const;
+    // Adds a call to the details, unless its target is listed already.
+    void addNodeCall(const QJsonObject &call, QStringList &seen, NodeDetails &details) const;
     QJsonObject m_snapshot;
     CallIndex m_calls;
 };

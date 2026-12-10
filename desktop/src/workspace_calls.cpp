@@ -10,7 +10,8 @@ std::optional<ChartRef> Workspace::callGraphTarget(const QString &id) const {
         return std::nullopt;
     bool ok = false;
     const int index = id.left(separator).toInt(&ok);
-    if (ChartRef result{index, id.mid(separator + 1)}; ok && index >= 0 && !chart(result).isEmpty())
+    // A negative index names no document, so its chart is empty.
+    if (ChartRef result{index, id.mid(separator + 1)}; ok && !chart(result).isEmpty())
         return result;
     return std::nullopt;
 }
@@ -29,17 +30,71 @@ bool Workspace::addCallTarget(const QJsonObject &target, std::optional<ChartRef>
     return true;
 }
 
+QVector<QJsonObject> Workspace::nodeCalls(const ChartRef &ref, const QString &id) const {
+    QVector<QJsonObject> result;
+    for (const auto &value : chart(ref)["calls"].toArray()) {
+        if (auto call = value.toObject(); call["node"].toString() == id)
+            result.append(call);
+    }
+    return result;
+}
+
 std::optional<ChartRef> Workspace::target(const ChartRef &ref, const QString &id) const {
     if (ref.document < 0)
         return callGraphTarget(id);
     std::optional<ChartRef> result;
-    for (const auto &value : chart(ref)["calls"].toArray()) {
-        const auto call = value.toObject();
-        if (call["node"].toString() != id || !call["target"].isObject())
-            continue;
-        if (!addCallTarget(call["target"].toObject(), result))
+    for (const auto &call : nodeCalls(ref, id)) {
+        if (call["target"].isObject() && !addCallTarget(call["target"].toObject(), result))
             return std::nullopt;
     }
+    return result;
+}
+
+namespace {
+
+QString lineLabel(const QJsonValue &location) {
+    if (!location.isObject())
+        return {};
+    const int first = location["line"].toInt();
+    const int last = location["end_line"].toInt();
+    return first == last ? QString("line %1").arg(first)
+                         : QStringLiteral(u"lines %1–%2").arg(first).arg(last);
+}
+
+QString targetLabel(const QJsonObject &target) {
+    const auto module = target["module"].toString();
+    const auto qualname = target["qualname"].toString();
+    return module.isEmpty() ? qualname : module + '.' + qualname;
+}
+
+} // namespace
+
+void Workspace::addNodeCall(const QJsonObject &call, QStringList &seen,
+                            NodeDetails &details) const {
+    if (!call["target"].isObject()) {
+        details.unlinked.append(call["text"].toString());
+        return;
+    }
+    // The same target twice is listed once; "a.b"+"c" and "a"+"b.c" are different ones.
+    const auto target = call["target"].toObject();
+    const auto key = target["module"].toString() + '\n' + target["qualname"].toString();
+    if (seen.contains(key))
+        return;
+    seen.append(key);
+    std::optional<ChartRef> chart;
+    if (!addCallTarget(target, chart))
+        chart.reset(); // several charts are this target
+    details.calls.append({targetLabel(target), chart});
+}
+
+NodeDetails Workspace::nodeDetails(const ChartRef &ref, const QString &id) const {
+    NodeDetails result;
+    if (ref.document < 0)
+        return result;
+    result.lines = lineLabel(node(ref, id)["location"]);
+    QStringList seen; // the targets listed, as "module\nqualname"
+    for (const auto &call : nodeCalls(ref, id))
+        addNodeCall(call, seen, result);
     return result;
 }
 

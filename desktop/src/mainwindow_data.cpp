@@ -204,19 +204,16 @@ void MainWindow::selectNode(const QString &id) {
         return;
     const auto location = m_workspace.node(m_current, id)["location"].toObject();
     m_source->highlightLines(location["line"].toInt(), location["end_line"].toInt());
+    const auto details = m_workspace.nodeDetails(m_current, id);
+    if (m_current.document >= 0)
+        m_calls->setNode(details);
     if (id.isEmpty()) {
         m_selection->clear();
         return;
     }
-    QStringList calls;
-    for (const auto &value : m_workspace.chart(m_current)["calls"].toArray()) {
-        const auto call = value.toObject();
-        if (call["node"].toString() == id)
-            calls.append(call["text"].toString());
-    }
     QString text = m_workspace.nodeTitle(m_current, id);
-    if (!calls.isEmpty())
-        text += " · Calls: " + calls.join(", ");
+    if (!details.lines.isEmpty())
+        text += " · " + details.lines;
     if (m_workspace.target(m_current, id))
         text += " · Double-click to open";
     m_selection->setText(text);

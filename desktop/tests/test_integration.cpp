@@ -235,6 +235,27 @@ private slots:
         QCOMPARE(tree->topLevelItem(1)->text(0), QString("Calls (1)"));
         QCOMPARE(tree->topLevelItem(1)->child(0)->text(0), QString("target"));
 
+        // The selected node's calls lead to their charts; its lines show in the status bar.
+        QString callNode;
+        for (auto *item : graph->scene()->items()) {
+            if (item->data(0).toString().startsWith("caller#L4"))
+                callNode = item->data(0).toString();
+        }
+        QVERIFY(!callNode.isEmpty());
+        graph->selectNode(callNode);
+        const auto *selection = window.findChild<QLabel *>("selection");
+        QVERIFY(selection->text().contains("line 4"));
+        QVERIFY(selection->text().contains("Double-click to open"));
+        QCOMPARE(tree->topLevelItem(0)->text(0), QString("This node calls (1)"));
+        auto *link = tree->topLevelItem(0)->child(0);
+        QCOMPARE(link->text(0), QStringLiteral(u"→ lib.target"));
+        graph->selectNode({});
+        QCOMPARE(tree->topLevelItem(0)->text(0), QString("Called by (0)"));
+        graph->selectNode(callNode);
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+        QTest::keyClick(tree, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "target#start"), 10000);
+
         browser->fileSelected(QDir(directory.path()).filePath("lib.py"), {});
         QVERIFY(message->isVisible());
         QVERIFY(!tree->isVisible());

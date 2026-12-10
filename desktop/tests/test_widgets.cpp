@@ -98,6 +98,39 @@ private slots:
         QCOMPARE(message->textFormat(), Qt::PlainText);
         QCOMPARE(tree->topLevelItemCount(), 0);
     }
+    void callsPanelListsTheSelectedNodesCalls() {
+        CallsPanel panel;
+        auto *tree = panel.findChild<QTreeWidget *>();
+        QSignalSpy opened(&panel, &CallsPanel::chartActivated);
+        panel.setLinks({}, {});
+        NodeDetails details;
+        details.calls = {{"a.<b>g</b>", ChartRef(0, "<b>g</b>")}, {"b.h", std::nullopt}};
+        details.unlinked = {"print(x)"};
+        panel.setNode(details);
+        QCOMPARE(tree->topLevelItemCount(), 3);
+        auto *node = tree->topLevelItem(0);
+        QCOMPARE(node->text(0), QString("This node calls (3)"));
+        QCOMPARE(node->child(0)->text(0), QStringLiteral(u"→ a.<b>g</b>"));
+        QCOMPARE(node->child(1)->text(0), QStringLiteral(u"→ b.h"));
+        QCOMPARE(node->child(2)->text(0), QString("print(x)"));
+        QVERIFY(node->child(0)->flags() & Qt::ItemIsEnabled);
+        QVERIFY(!(node->child(1)->flags() & Qt::ItemIsEnabled));
+        QVERIFY(!(node->child(2)->flags() & Qt::ItemIsEnabled));
+        emit tree->itemActivated(node->child(0), 0);
+        emit tree->itemActivated(node->child(1), 0);
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened[0][0].toInt(), 0);
+        QCOMPARE(opened[0][1].toString(), QString("<b>g</b>"));
+        // A new selection replaces the group; one without calls has none.
+        panel.setNode(details);
+        QCOMPARE(tree->topLevelItemCount(), 3);
+        panel.setNode({});
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        panel.setNode(details);
+        panel.setLinks({}, {});
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QString("Called by (0)"));
+    }
     void nodeSelectionEmitsIdentity() {
         GraphView view;
         view.setGraph(graph(), "chart");

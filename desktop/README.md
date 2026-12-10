@@ -89,7 +89,9 @@ The chart flags of `pyflowcharts explore` set the starting chart options: `--var
   chart is shown again if it comes back, and a skipped function is charted once it is fixed.
 - Native vector nodes, edges, labels and cluster boundaries, laid out by Graphviz.
 - Drag empty canvas space to pan, wheel to zoom, or use Fit / `Ctrl+0` and `Ctrl++` / `Ctrl+-`.
-- Select a flowchart node to highlight its source lines; click a source line to select the
+- Select a flowchart node to highlight its source lines and show its line range in the status
+  bar; the **Calls** pane then lists what the node calls, each linked target leading to its
+  chart. Click a source line to select the
   smallest covering node in the current chart. A line the chart does not cover opens the
   smallest function around it, or the module chart for top-level code, and selects its node.
 - Double-click a call-graph node to open its chart. Double-click a flowchart node to open its
