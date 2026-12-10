@@ -41,13 +41,14 @@ static QJsonObject callFixture(bool modules = false) {
             result.append(QJsonObject{{"qualname", name}});
         return result;
     };
-    const auto module = modules ? QJsonValue(QJsonObject{{"qualname", "<module>"}}) : QJsonValue();
-    const auto document = [&module](const QString &source, const QJsonArray &charts) {
+    const auto moduleChart =
+        modules ? QJsonValue(QJsonObject{{"qualname", "<module>"}}) : QJsonValue();
+    const auto document = [&moduleChart](const QString &source, const QJsonArray &charts) {
         return QJsonObject{{"source_text", ""},
                            {"document", QJsonObject{{"schema_version", 3},
                                                     {"source", source},
                                                     {"functions", charts},
-                                                    {"module", module}}}};
+                                                    {"module", moduleChart}}}};
     };
     const auto entry = [modules](const QString &key, int doc, const QJsonArray &charts) {
         return QJsonObject{{"key", key},

@@ -4,6 +4,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <memory>
+
 namespace flowcharts {
 namespace {
 constexpr int DocumentRole = Qt::UserRole + 1;
@@ -36,13 +38,18 @@ CallsPanel::CallsPanel(QWidget *parent)
 void CallsPanel::addGroup(const QString &title, const QVector<FunctionLink> &links) {
     auto *group = new QTreeWidgetItem(m_tree, {QString("%1 (%2)").arg(title).arg(links.size())});
     group->setFlags(Qt::ItemIsEnabled);
+    // addChild() takes ownership of each item.
     for (const auto &link : links) {
-        auto *item = new QTreeWidgetItem(group, {link.label});
+        auto item = std::make_unique<QTreeWidgetItem>(QStringList{link.label});
         item->setData(0, DocumentRole, link.chart.document);
         item->setData(0, QualnameRole, link.chart.qualname);
+        group->addChild(item.release());
     }
-    if (links.isEmpty())
-        (new QTreeWidgetItem(group, {"None"}))->setFlags(Qt::NoItemFlags);
+    if (links.isEmpty()) {
+        auto none = std::make_unique<QTreeWidgetItem>(QStringList{"None"});
+        none->setFlags(Qt::NoItemFlags);
+        group->addChild(none.release());
+    }
     group->setExpanded(true);
 }
 
