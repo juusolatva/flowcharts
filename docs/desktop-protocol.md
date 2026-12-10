@@ -41,8 +41,8 @@ does not queue every intermediate layout. Opening a new workspace discards waiti
 for the old one. In-flight work can complete, but stale UI requests are ignored by ID. Normal
 engine errors do not close the session; malformed responses, process failure and the client
 watchdog disconnect it and show a diagnostic. The watchdog (120 seconds) covers launching the
-engine process, until the operating system reports it started, and each `graph` request
-(layout itself is limited to 30 seconds by the engine). `open` and `refresh` have no client
+engine process, until the operating system reports it started, and each `graph` request once
+it is sent (layout itself is limited to 30 seconds by the engine). `open` and `refresh` have no client
 deadline, since analysing a large workspace takes as long as it takes: the client cannot tell a
 hung engine from a slow one, so an engine that never answers them leaves the GUI busy until the
 user restarts the engine from the File menu.
