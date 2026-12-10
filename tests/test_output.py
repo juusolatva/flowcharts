@@ -8,7 +8,7 @@ from pyflowcharts.backends.dot_runner import DotFailed, DotNotFound
 from pyflowcharts.calls import link
 from pyflowcharts.frontends.python import PythonFrontend
 from pyflowcharts.ir import ChartOptions
-from pyflowcharts.output import Writer
+from pyflowcharts.output import Writer, graphviz_missing
 
 
 def parse(text: str):
@@ -322,3 +322,18 @@ def test_text_outputs_use_lf_line_endings_on_every_platform(tmp_path, monkeypatc
     assert len(written) == 5
     for path in written:
         assert b"\r" not in path.read_bytes(), path.name
+
+
+@pytest.mark.parametrize(
+    ("platform", "hint"),
+    [
+        ("linux", "(e.g. 'sudo apt install graphviz')"),
+        ("darwin", "(e.g. 'brew install graphviz')"),
+        ("win32", "(from https://graphviz.org/download/, with its bin folder on PATH)"),
+    ],
+)
+def test_missing_graphviz_hint_suits_the_platform(platform, hint):
+    message = graphviz_missing(platform)
+    assert message.startswith("error: Graphviz 'dot' executable not found; install Graphviz ")
+    assert hint in message
+    assert message.endswith(" or use --format json dot mermaid")

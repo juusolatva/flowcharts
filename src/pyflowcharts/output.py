@@ -6,6 +6,7 @@ import contextlib
 import os
 import secrets
 import stat
+import sys
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -26,11 +27,19 @@ from pyflowcharts.text import report
 
 EXTENSIONS = {"dot": "dot", "svg": "svg", "png": "png", "mermaid": "mmd"}
 
-GRAPHVIZ_NOT_FOUND = (
-    "error: Graphviz 'dot' executable not found; install Graphviz "
-    "(e.g. 'sudo apt install graphviz')"
-)
-GRAPHVIZ_MISSING = GRAPHVIZ_NOT_FOUND + " or use --format json dot mermaid"
+_INSTALL_HINTS = {
+    "darwin": "e.g. 'brew install graphviz'",
+    "win32": "from https://graphviz.org/download/, with its bin folder on PATH",
+}
+
+
+def graphviz_missing(platform: str = sys.platform) -> str:
+    """The error for a missing ``dot``, with an install hint that suits the platform."""
+    hint = _INSTALL_HINTS.get(platform, "e.g. 'sudo apt install graphviz'")
+    return (
+        f"error: Graphviz 'dot' executable not found; install Graphviz ({hint}) "
+        "or use --format json dot mermaid"
+    )
 
 
 class _LinkRefused(Exception):
@@ -115,7 +124,7 @@ class Writer:
                     try:
                         data = image(fmt, partial(_graphviz_warning, target))
                     except DotNotFound:
-                        report(GRAPHVIZ_MISSING)
+                        report(graphviz_missing())
                         self.graphviz_missing = True
                     except DotFailed as err:
                         report(f"error: cannot render {target}: {err}")

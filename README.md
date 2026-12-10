@@ -26,6 +26,8 @@ sudo apt install graphviz     # Debian/Ubuntu
 brew install graphviz         # macOS
 ```
 
+On Windows, install it from <https://graphviz.org/download/> and make sure its `bin` folder is on `PATH` (`dot -V` in a new terminal).
+
 JSON, DOT and Mermaid output work without Graphviz.
 
 ## Usage
