@@ -178,20 +178,17 @@ def _replace(target: Path, data: str | bytes) -> None:
     The temporary file has a short random name (so any output name that fits also fits it)
     and is created exclusively, never through an existing name, with read and write
     permission as the umask allows. It gets no more access than a regular file already at
-    ``target`` had, so a private export stays private. Text is written as
-    ``Path.write_text`` would.
+    ``target`` had, so a private export stays private. Text is written as UTF-8
+    with its ``\n`` line endings untouched, so the files are the same on every platform (text
+    mode would write ``\r\n`` on Windows).
     """
     temporary = target.parent / f".{secrets.token_hex(8)}.tmp"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     fd = os.open(temporary, flags, _READ_WRITE)
     try:
         _restrict_to(fd, temporary, target)
-        if isinstance(data, bytes):
-            with os.fdopen(fd, "wb") as file:
-                file.write(data)
-        else:
-            with os.fdopen(fd, "w", encoding="utf-8") as file:
-                file.write(data)
+        with os.fdopen(fd, "wb") as file:
+            file.write(data if isinstance(data, bytes) else data.encode("utf-8"))
         os.replace(temporary, target)
     except BaseException:
         with contextlib.suppress(OSError):  # keep the error that got us here
