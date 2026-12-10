@@ -5,7 +5,7 @@
 
 namespace flowcharts {
 
-// The chart options and exclusions sent with "open", named after the explorer's flags.
+// The chart options and exclusions sent with "open", named after the CLI's flags.
 struct ChartSettings {
     bool variables = false;
     bool parameters = true;

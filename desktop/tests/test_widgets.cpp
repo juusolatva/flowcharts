@@ -57,6 +57,29 @@ private slots:
         QVERIFY(view.selectedNode().isEmpty());
         QVERIFY(view.transform() != transform);
     }
+    void keepsTheViewOfAChartThatReturnsAfterANotice() {
+        GraphView view;
+        view.resize(600, 400);
+        view.show();
+        view.setGraph(graph(), "a.py/f");
+        view.zoom(1.4);
+        view.selectNode("node");
+        const auto transform = view.transform();
+        const auto center = view.mapToScene(view.viewport()->rect().center());
+        view.clearGraph("This chart no longer exists.");
+        view.clearGraph("Laying out graph…");
+        view.setGraph(graph(), "a.py/f");
+        QCOMPARE(view.transform(), transform);
+        QCOMPARE(view.selectedNode(), QString("node"));
+        QVERIFY(QLineF(center, view.mapToScene(view.viewport()->rect().center())).length() < 4);
+        // Another chart in between forgets it.
+        view.clearGraph("Laying out graph…");
+        view.setGraph(graph(), "a.py/g");
+        view.clearGraph("This chart no longer exists.");
+        view.setGraph(graph(), "a.py/f");
+        QVERIFY(view.transform() != transform);
+        QVERIFY(view.selectedNode().isEmpty());
+    }
     void sourceHighlightIsReadOnlyAndBounded() {
         SourceView source;
         source.setPlainText("one\ntwo\nthree\n");

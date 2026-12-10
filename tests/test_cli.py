@@ -498,3 +498,14 @@ def test_control_characters_in_file_names_are_escaped_in_messages(tmp_path, caps
     err = capsys.readouterr().err
     assert "\x1b" not in err
     assert "x\\x1b[2J.py: nothing to chart" in err
+
+
+def test_explore_is_an_ordinary_path(tmp_path, monkeypatch, capsys):
+    # The browser explorer was removed; a directory named "explore" is charted like any other.
+    write(tmp_path / "explore", "mod.py", "def f():\n    pass\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["explore", "-o", "out", "-f", "json", "--no-call-graph"]) == 0
+    assert (tmp_path / "out/mod.json").exists()
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    assert "explore" not in capsys.readouterr().out

@@ -4,7 +4,7 @@ Instructions for AI coding agents (and humans) working in this repository.
 
 ## Project
 
-`flowcharts` is a CLI (`pyflowcharts`) that turns each function in Python source files or directories into a control-flow flowchart, plus a module-level chart for files whose top level does work, and draws one call graph per run. It outputs JSON, DOT, SVG, PNG and Mermaid, and `pyflowcharts explore` serves the same charts in a local web app that updates as files change. The JSON is the stable, machine-readable format; the explorer's front end reads it.
+`flowcharts` is a CLI (`pyflowcharts`) that turns each function in Python source files or directories into a control-flow flowchart, plus a module-level chart for files whose top level does work, and draws one call graph per run. It outputs JSON, DOT, SVG, PNG and Mermaid, and a Qt desktop app (`desktop/`) shows the same charts and updates as files change. The JSON is the stable, machine-readable format.
 
 When behaviour is unclear, the README and the tests describe the intended behaviour. If the code and the documentation disagree, raise it rather than silently picking one.
 
@@ -20,8 +20,6 @@ uv run ruff check                        # lint
 uv run ruff format                       # format
 uv run pyright                           # type check (src and tests)
 uv run pyflowcharts PATH -o OUTDIR       # run the CLI (files or directories)
-uv run pyflowcharts explore PATH         # run the explorer (needs Graphviz)
-node --test 'tests/js/*.test.mjs'        # JavaScript tests (Node 24; quote the glob)
 cmake -S desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release  # Qt 6 desktop preview
 cmake --build build/desktop --parallel
 ctest --test-dir build/desktop --output-on-failure           # native GUI tests
@@ -48,28 +46,17 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 - `src/pyflowcharts/backends/`: renderers that depend only on the IR. `callgraph.py` draws the run's call graph. `dot_runner.py` runs Graphviz `dot` with a time limit, for the CLI's pictures and the desktop layout.
 - `src/pyflowcharts/inputs.py`: expands path arguments (directory walk, `--exclude`), deduplicates them, assigns each file its output key and checks for output collisions.
 - `src/pyflowcharts/output.py`: writes each document under its output key in the selected formats, and the call graph as `OUTDIR/callgraph.<ext>`.
-- `src/pyflowcharts/pipeline.py`: `parse_all` parses and links the inputs of a run; shared by the CLI and the explorer. It prints nothing.
-- `src/pyflowcharts/cli_options.py`: the chart options, their validators and the exit codes, shared by the CLI and the explorer.
-- `src/pyflowcharts/cli.py`: argument parsing, `--function` selection, warnings and exit codes; `explore` hands over to the explorer.
-- `src/pyflowcharts/explorer/`: `pyflowcharts explore`, a local web app.
-  - `main.py`: arguments and startup.
-  - `workspace.py`: the watcher thread in `server.py` calls its `refresh()` once a second; when the files change (fingerprint of paths, keys and `stat()`, plus an open-probe for files that failed to read) it waits for writes to settle, re-parses the whole run and publishes an immutable, numbered snapshot.
-  - `server.py`: 127.0.0.1 only. Host check, token cookie, security headers, routing, the event stream and the watcher thread.
-  - `api.py`: pure request-to-response logic for `/api/*` (generation checks, SVG cache).
-  - `render.py`: DOT to SVG with `dot`, with a timeout.
-  - `assets.py`: the fixed table of static files.
-  - `static/lib/`: pure ES modules that Node tests import: routing, search, file tree, call index, source map, SVG ids, drag, keys, view state, generation tracking and the API client (`client.mjs`, with `fetch` injected).
-  - `static/views/`: the thin DOM glue.
-  - No npm, no build step.
-
+- `src/pyflowcharts/pipeline.py`: `parse_all` parses and links the inputs of a run; shared by the CLI and the desktop worker. It prints nothing.
+- `src/pyflowcharts/cli_options.py`: the chart options, their validators and the exit codes; the desktop worker reuses its `--exclude` check.
+- `src/pyflowcharts/cli.py`: argument parsing, `--function` selection, warnings and exit codes.
 - `desktop/`: C++17 / Qt >= 6.4 Widgets desktop preview, built with CMake. Native graph items use Graphviz geometry; the GUI has no browser or HTTP dependency. Semantic navigation lives in `workspace.*`; rendering in `drawing.*`, `graphlayout.*` and `graphview.*`; application coordination in `mainwindow.*` / `mainwindow_data.cpp`.
-- `src/pyflowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. It reuses `explorer.workspace` and the existing analysis pipeline without changing the engine. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. This is not yet a self-contained distribution; see `desktop/README.md`.
+- `src/pyflowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. `workspace.py` holds the run: on each `refresh()` it checks whether the files changed (fingerprint of paths, keys and `stat()`, plus an open-probe for files that failed to read), waits for writes to settle, re-parses the whole run with the existing pipeline and publishes an immutable, numbered snapshot. `worker.py` serves the protocol and `layout.py` asks Graphviz for geometry. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. This is not yet a self-contained distribution; see `desktop/README.md`.
 
 ## Rules
 
 **Layering**
 - Backends, the linker and the CLI must not import `ast`, tree-sitter or anything from `frontends/python/`. Language-specific logic lives only in its frontend.
-- `src/pyflowcharts/desktop/` (the Python worker), `explorer/`, `pipeline.py` and `cli_options.py` follow the same rule as the CLI: no `ast`, tree-sitter or `frontends/python/`. The explorer serves on `127.0.0.1` only and never lets a request path reach the file system.
+- `src/pyflowcharts/desktop/` (the Python worker), `pipeline.py` and `cli_options.py` follow the same rule as the CLI: no `ast`, tree-sitter or `frontends/python/`.
 - `cfg/` must not import tree-sitter or anything from `frontends/`. It knows nothing about Python.
 - Adding a language means adding a frontend module that produces `cfg.model` statements and registering its extensions. No backend or `cfg/` changes should be needed.
 
@@ -88,8 +75,7 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 - Test-driven: write the failing test first, then the implementation.
 - CFG tests assert on `flow(chart)` (a set of `(source_label, target_label, edge_label)` triples, from `tests/conftest.py`) rather than on node IDs or ordering.
 - Every new statement type, CLI flag or error path gets a test. Bug fixes start with a test that reproduces the bug.
-- Browser front-end logic goes in `explorer/static/lib/` as pure modules with `node --test` tests in `tests/js/`; `views/` stays thin DOM glue without logic worth testing.
-- `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`, `uv run pyright` and `node --test 'tests/js/*.test.mjs'` must all pass before committing.
+- `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`, and `uv run pyright` must all pass before committing.
 - Native GUI changes also require a CMake build and CTest run (Qt Test, headless `offscreen` plugin). Keep semantic/view-state logic independently testable; Python worker protocol tests live in `tests/test_desktop_worker.py`. Format C++ with `desktop/.clang-format`. Do not rewrite the analysis engine while implementing the desktop UI.
 
 **Git**

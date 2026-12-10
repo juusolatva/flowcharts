@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import sys
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import replace
@@ -34,12 +33,7 @@ CALLGRAPH_RESERVED = (
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    raw = sys.argv[1:] if argv is None else list(argv)
-    if raw and raw[0] == "explore":
-        from pyflowcharts.explorer import main as explore
-
-        return explore(raw[1:])
-    args = _parser().parse_args(raw)
+    args = _parser().parse_args(argv)
     formats = list(dict.fromkeys(args.format))  # de-duplicate, keep order
     parsed = _expand_and_parse(args, formats)
     if parsed is None:
@@ -78,7 +72,7 @@ def _expand_and_parse(
     # The key is only taken when a picture will actually be written.
     pictures = not args.no_call_graph and any(fmt != "json" for fmt in formats)
     reserved = {"callgraph": CALLGRAPH_RESERVED} if pictures else {}
-    if (collision := collision_error(expansion.inputs, reserved, fold_case=True)) is not None:
+    if (collision := collision_error(expansion.inputs, reserved)) is not None:
         report(collision)
         return None
 
@@ -111,10 +105,7 @@ def _nothing_to_chart(result: ParseResult) -> bool:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pyflowcharts",
-        description=(
-            "Generate a control-flow flowchart for every function in Python files. "
-            "Run 'pyflowcharts explore PATH…' to browse the charts in a local web app."
-        ),
+        description="Generate a control-flow flowchart for every function in Python files.",
         epilog=(
             "Put input paths before options that take several values (-f, --function, --exclude)."
         ),

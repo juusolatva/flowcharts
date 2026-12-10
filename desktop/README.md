@@ -1,7 +1,8 @@
-# Native desktop explorer (first working slice)
+# Desktop app (preview)
 
 A C++17 / Qt 6 Widgets application for Linux and Windows. The GUI is native: no browser,
-WebView, JavaScript, HTTP server or listening port. The existing browser explorer remains available.
+WebView, JavaScript, HTTP server or listening port. It replaces the browser explorer
+(`pyflowcharts explore`), which has been removed.
 
 The analysis engine is **still Python**. It runs in a persistent subprocess, outside the UI
 thread. A separately versioned JSON-lines protocol lets a future C++ engine replace that
@@ -68,7 +69,7 @@ Use repeated `--engine-argument=value` options for arguments (including values b
 `-`). The executable must implement desktop protocol v2; this is the seam for the later C++
 analysis engine, not a requirement to rewrite it now.
 
-The chart flags of `pyflowcharts explore` set the starting chart options: `--variables`,
+The chart flags of the `pyflowcharts` CLI set the starting chart options: `--variables`,
 `--no-parameters`, `--no-returns`, `--no-module`, `--max-label N` and `--exclude GLOB` (repeat
 `--exclude` for several patterns). An invalid value stops the launch with an error, as the CLI does:
 
@@ -106,7 +107,8 @@ The chart flags of `pyflowcharts explore` set the starting chart options: `--var
   set on the command line only.
 - Back/forward chart navigation (`Alt+Left` / `Alt+Right` on typical desktop keymaps).
 - Automatic file-change polling and settled re-parsing, including new/deleted directory inputs.
-- Retain pan/zoom and surviving node selection when the same chart is redrawn after a save.
+- Retain pan/zoom and surviving node selection when the same chart is redrawn after a save, and
+  when a chart comes back after a notice or error took its place.
 - Visible parse, read, layout and engine-startup errors. **File → Restart analysis engine**
   recovers from a stopped worker.
 
@@ -132,7 +134,7 @@ clang-format --dry-run --Werror desktop/src/*.cpp desktop/src/*.h desktop/tests/
 ### Native coverage (GCC/Linux)
 
 CI runs the same native suites with GCC instrumentation and imports both line and branch
-coverage into SonarQube, alongside Python and JavaScript coverage. To reproduce locally:
+coverage into SonarQube, alongside Python coverage. To reproduce locally:
 
 ```sh
 uv sync --locked --group native-coverage
@@ -155,8 +157,7 @@ runtimes/plugins and their license notices (or, later, the C++ analysis executab
 copying this development executable is not a portable distribution.
 
 The initial slice also does not yet have source syntax highlighting/editing, export dialogs,
-saved sessions or persisted window layout. The browser is not being
-removed until the replacement is ready. Python analysis/CFG behavior and IR schema version 3
+saved sessions or persisted window layout. Python analysis/CFG behavior and IR schema version 3
 are unchanged.
 
 The native renderer implements the Graphviz drawing operations used by the existing DOT

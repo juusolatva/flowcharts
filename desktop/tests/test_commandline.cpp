@@ -69,7 +69,7 @@ private slots:
                                                          {"show_module", true},
                                                          {"max_label_length", 60}}));
     }
-    void chartSettingsComeFromTheExplorersFlags() {
+    void chartSettingsComeFromTheCliFlags() {
         QCommandLineParser parser;
         configureCommandLine(parser);
         QVERIFY(

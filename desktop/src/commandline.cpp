@@ -12,7 +12,7 @@ void configureCommandLine(QCommandLineParser &parser) {
     parser.addPositionalArgument("paths", "Source files or directories to open", "[paths…]");
     parser.addOption({"engine", "Engine executable speaking desktop protocol v2", "program"});
     parser.addOption({"engine-argument", "Engine argument (repeatable)", "argument"});
-    // The chart options of `pyflowcharts explore`; the View menu changes them later.
+    // The chart options of the `pyflowcharts` CLI; the View menu changes them later.
     parser.addOption({"variables", "Show plain variable assignments"});
     parser.addOption({"no-parameters", "Hide parameters in the start node"});
     parser.addOption({"no-returns", "Hide returned values in return nodes"});

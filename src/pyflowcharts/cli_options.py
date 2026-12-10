@@ -1,4 +1,4 @@
-"""Chart options shared by ``pyflowcharts`` and ``pyflowcharts explore``."""
+"""Chart options shared by ``pyflowcharts`` and the desktop engine."""
 
 from __future__ import annotations
 

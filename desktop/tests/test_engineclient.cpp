@@ -112,6 +112,21 @@ private slots:
         QTest::qWait(100);
         QCOMPARE(success.size(), 2);
     }
+    void notIdleWhileARequestIsInFlightOrQueued() {
+        // The window polls with "refresh" only when idle, so slow refreshes never pile up.
+        EngineClient client;
+        QSignalSpy success(&client, &EngineClient::succeeded);
+        client.start(QCoreApplication::applicationDirPath() + "/fake-engine",
+                     {"--refresh-delay=300"});
+        QTRY_VERIFY(client.idle());
+        client.request("refresh", {});
+        QVERIFY(!client.idle());
+        client.request("refresh", {});
+        QTRY_COMPARE(success.size(), 1);
+        QVERIFY(!client.idle()); // the second refresh is still running
+        QTRY_COMPARE(success.size(), 2);
+        QVERIFY(client.idle());
+    }
 };
 QTEST_GUILESS_MAIN(EngineClientTest)
 #include "test_engineclient.moc"

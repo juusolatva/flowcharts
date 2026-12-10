@@ -1,11 +1,11 @@
-"""The explorer's view of a run: re-parse when files change, publish immutable snapshots."""
+"""The desktop engine's view of a run: re-parse when files change, publish immutable snapshots."""
 
 from __future__ import annotations
 
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -53,8 +53,6 @@ class Snapshot:
     entries: tuple[Entry, ...]
     messages: tuple[str, ...]
     edges: tuple[tuple[tuple[int, str], tuple[int, str]], ...]
-    svg_cache: dict[Any, bytes] = field(default_factory=dict, compare=False)
-    svg_lock: threading.Lock = field(default_factory=threading.Lock, compare=False)
 
 
 def snapshot_json(snapshot: Snapshot) -> dict[str, Any]:

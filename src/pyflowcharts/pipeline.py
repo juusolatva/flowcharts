@@ -1,4 +1,4 @@
-"""Parse the inputs of a run and link their calls; shared by the CLI and the explorer."""
+"""Parse the inputs of a run and link their calls; shared by the CLI and the desktop engine."""
 
 from __future__ import annotations
 
