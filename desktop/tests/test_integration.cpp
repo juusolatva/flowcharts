@@ -9,6 +9,7 @@
 #include <QAction>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
 #include <QLabel>
@@ -44,7 +45,9 @@ static LaunchOptions defaultEngine() {
     parser.process(QStringList{"flowcharts-desktop"});
     const auto package = qEnvironmentVariable("FLOWCHARTS_TEST_APP_DIR");
     auto options = launchOptions(parser, FLOWCHARTS_PROJECT_DIR, package);
-    if (!package.isEmpty() && !options.program.startsWith(QDir(package).absolutePath()))
+    // QFileInfo compares whole paths, without regard to case on Windows.
+    const QFileInfo engineDirectory(QFileInfo(options.program).absolutePath());
+    if (!package.isEmpty() && engineDirectory != QFileInfo(QDir(package).filePath("engine")))
         qFatal("No packaged engine in FLOWCHARTS_TEST_APP_DIR=%s", qPrintable(package));
     return options;
 }
