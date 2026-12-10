@@ -63,7 +63,7 @@ Between parsing and the backends, `calls.py` links the calls of every document i
   - No npm, no build step.
 
 - `desktop/`: C++17 / Qt >= 6.4 Widgets desktop preview, built with CMake. Native graph items use Graphviz geometry; the GUI has no browser or HTTP dependency. Semantic navigation lives in `workspace.*`; rendering in `drawing.*`, `graphlayout.*` and `graphview.*`; application coordination in `mainwindow.*` / `mainwindow_data.cpp`.
-- `src/pyflowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. It reuses `explorer.workspace` and the existing analysis pipeline without changing the engine. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. This is not yet a self-contained distribution; see `desktop/README.md`.
+- `src/pyflowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. Its `workspace.py` watches the files and re-parses the run with the existing analysis pipeline without changing the engine. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. This is not yet a self-contained distribution; see `desktop/README.md`.
 
 ## Rules
 

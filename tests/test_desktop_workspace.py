@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pyflowcharts.explorer.workspace import (
+from pyflowcharts.desktop.workspace import (
     FunctionSpan,
     Skipped,
     Workspace,

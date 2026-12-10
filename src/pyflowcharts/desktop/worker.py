@@ -15,7 +15,7 @@ from pyflowcharts.backends.callgraph import to_callgraph_dot
 from pyflowcharts.backends.dot import to_dot
 from pyflowcharts.cli_options import exclude_pattern
 from pyflowcharts.desktop.layout import LayoutError, graphviz_layout
-from pyflowcharts.explorer.workspace import Snapshot, Workspace, snapshot_json
+from pyflowcharts.desktop.workspace import Snapshot, Workspace, snapshot_json
 from pyflowcharts.ir import ChartOptions, Document
 from pyflowcharts.text import escape_surrogates
 

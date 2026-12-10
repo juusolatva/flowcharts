@@ -19,8 +19,8 @@ from pyflowcharts.cli_options import (
     add_chart_options,
     chart_options,
 )
+from pyflowcharts.desktop.workspace import Workspace
 from pyflowcharts.explorer.server import ExplorerServer, shutdown, watch
-from pyflowcharts.explorer.workspace import Workspace
 from pyflowcharts.inputs import EXPLORE_HINT, collision_error, expand
 from pyflowcharts.output import GRAPHVIZ_NOT_FOUND
 

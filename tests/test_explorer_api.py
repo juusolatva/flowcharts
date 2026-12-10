@@ -4,9 +4,9 @@ import shutil
 
 import pytest
 
+from pyflowcharts.desktop.workspace import Workspace, snapshot_json
 from pyflowcharts.explorer import api
 from pyflowcharts.explorer.render import RenderError
-from pyflowcharts.explorer.workspace import Workspace, snapshot_json
 from pyflowcharts.ir import ChartOptions
 from pyflowcharts.serialize import from_json
 

@@ -13,9 +13,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from pyflowcharts.desktop.workspace import Snapshot, Workspace
 from pyflowcharts.explorer import api
 from pyflowcharts.explorer.assets import load_asset
-from pyflowcharts.explorer.workspace import Snapshot, Workspace
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'",

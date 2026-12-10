@@ -1,4 +1,4 @@
-"""The explorer's view of a run: re-parse when files change, publish immutable snapshots."""
+"""The desktop engine's view of a run: re-parse when files change, publish immutable snapshots."""
 
 from __future__ import annotations
 

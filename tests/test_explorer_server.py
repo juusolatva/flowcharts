@@ -10,6 +10,7 @@ import pytest
 from conftest import present
 from explorer_helpers import header, request
 
+from pyflowcharts.desktop.workspace import Workspace
 from pyflowcharts.explorer.server import (
     SECURITY_HEADERS,
     ExplorerServer,
@@ -17,7 +18,6 @@ from pyflowcharts.explorer.server import (
     summary,
     watch,
 )
-from pyflowcharts.explorer.workspace import Workspace
 from pyflowcharts.ir import ChartOptions
 
 

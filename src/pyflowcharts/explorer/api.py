@@ -9,8 +9,8 @@ from urllib.parse import unquote
 
 from pyflowcharts.backends.callgraph import to_callgraph_dot
 from pyflowcharts.backends.dot import to_dot
+from pyflowcharts.desktop.workspace import Snapshot, snapshot_json
 from pyflowcharts.explorer.render import RenderError, svg
-from pyflowcharts.explorer.workspace import Snapshot, snapshot_json
 from pyflowcharts.ir import MODULE_QUALNAME, Chart
 from pyflowcharts.serialize import to_json
 

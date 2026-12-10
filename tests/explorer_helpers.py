@@ -26,8 +26,8 @@ class RunningServer:
 
 @pytest.fixture
 def running_server(tmp_path: Path) -> Iterator[RunningServer]:
+    from pyflowcharts.desktop.workspace import Workspace
     from pyflowcharts.explorer.server import ExplorerServer, shutdown
-    from pyflowcharts.explorer.workspace import Workspace
 
     source = tmp_path / "a.py"
     source.write_text("def f():\n    pass\n")
