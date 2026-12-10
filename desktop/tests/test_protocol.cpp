@@ -19,7 +19,7 @@ private slots:
         QVERIFY(reader.feed(bytes.right(2) + bytes, frames, error));
         QCOMPARE(frames.size(), 2);
         QCOMPARE(frames[0]["id"].toInt(), 42);
-        QCOMPARE(frames[0]["protocol_version"].toInt(), 1);
+        QCOMPARE(frames[0]["protocol_version"].toInt(), 2);
         QCOMPARE(frames[0]["params"].toObject()["paths"].toArray()[0].toString(),
                  QString::fromUtf8("café.py"));
     }

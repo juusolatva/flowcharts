@@ -142,7 +142,8 @@ void EngineClient::readOutput() {
 
 void EngineClient::accept(const QJsonObject &response) {
     if (response["protocol_version"] != QJsonValue(ProtocolVersion)) {
-        fail("Incompatible engine protocol; this GUI requires protocol version 1");
+        fail(QString("Incompatible engine protocol; this GUI requires protocol version %1")
+                 .arg(ProtocolVersion));
         return;
     }
     // The worker answers a frame it could not read with a null ID. Only one request is ever in
