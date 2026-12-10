@@ -88,3 +88,126 @@ jobs:
         run: >-
           uv run --locked --no-build --no-sync
           pytest tests/test_desktop_worker.py tests/test_desktop_transport.py -q
+
+  package:
+    name: Package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          python-version: '3.13'
+
+      - name: Install engine and packaging dependencies
+        run: uv sync --locked --no-build --no-install-project --group packaging
+
+      # The package needs a Qt of its own to deploy (Qt 6.5+); the system Qt is left out.
+      - name: Install Qt, Graphviz and display libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            graphviz xvfb libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xkb1
+          qt="$RUNNER_TEMP/Qt"
+          uv tool run --from aqtinstall==3.3.0 aqt install-qt \
+            linux desktop 6.8.3 linux_gcc_64 --archives qtbase icu --outputdir "$qt"
+          echo "CMAKE_PREFIX_PATH=$qt/6.8.3/gcc_64" >> "$GITHUB_ENV"
+
+      - name: Install Qt and Graphviz (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $qt = "$env:RUNNER_TEMP/Qt"
+          uv tool run --from aqtinstall==3.3.0 aqt install-qt `
+            windows desktop 6.8.3 win64_msvc2022_64 `
+            --archives qtbase --outputdir $qt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $prefix = "$qt/6.8.3/msvc2022_64"
+          "CMAKE_PREFIX_PATH=$prefix" |
+            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$prefix/bin" |
+            Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          choco install graphviz --no-progress -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:ProgramFiles/Graphviz/bin" |
+            Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Freeze the engine
+        run: uv run --no-sync python desktop/packaging/freeze_engine.py
+
+      - name: Configure
+        run: >-
+          cmake -S desktop -B build/package -DCMAKE_BUILD_TYPE=Release
+          -DFLOWCHARTS_PACKAGE=ON -DFLOWCHARTS_ENGINE_DIR=build/engine/flowcharts-engine
+
+      - name: Build
+        run: cmake --build build/package --config Release --parallel 2
+
+      - name: Pack
+        run: cpack --config build/package/CPackConfig.cmake -C Release -B build/dist
+
+      - name: Unpack (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/unpacked"
+          tar -xzf build/dist/flowcharts-desktop-*.tar.gz -C "$RUNNER_TEMP/unpacked"
+          app=$(echo "$RUNNER_TEMP"/unpacked/flowcharts-desktop-*)
+          echo "FLOWCHARTS_TEST_APP_DIR=$app/bin" >> "$GITHUB_ENV"
+          echo "APP_EXE=$app/bin/flowcharts-desktop" >> "$GITHUB_ENV"
+          (cd "$app" && find . -path ./bin/engine/_internal -prune -o -print | sort)
+
+      - name: Unpack (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem build/dist/flowcharts-desktop-*.zip
+          Expand-Archive $zip.FullName -DestinationPath "$env:RUNNER_TEMP/unpacked"
+          $app = (Get-ChildItem "$env:RUNNER_TEMP/unpacked")[0].FullName
+          "FLOWCHARTS_TEST_APP_DIR=$app" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "APP_EXE=$app/flowcharts-desktop.exe" |
+            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Get-ChildItem $app -Recurse -Name -Exclude _internal |
+            Where-Object { $_ -notlike 'engine\_internal\*' } | Sort-Object
+          # Qt's DLLs belong beside the program, and windeployqt's extras are left out.
+          $stray = @('bin', 'opengl32sw.dll', 'D3Dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll') |
+            Where-Object { Test-Path (Join-Path $app $_) }
+          if ($stray) { throw "Unexpected in the package: $($stray -join ', ')" }
+
+      # The real-worker integration tests, with the packaged engine instead of uv
+      # (FLOWCHARTS_TEST_APP_DIR, set when unpacking).
+      - name: Test the packaged engine
+        run: ctest --test-dir build/package -C Release -R desktop-integration --output-on-failure
+
+      - name: Start the packaged app (Linux)
+        if: runner.os == 'Linux'
+        run: >-
+          xvfb-run -a uv run --no-sync python desktop/packaging/smoke_test.py
+          "$APP_EXE" src/pyflowcharts/cli.py
+
+      - name: Start the packaged app (Windows)
+        if: runner.os == 'Windows'
+        run: >-
+          uv run --no-sync python desktop/packaging/smoke_test.py
+          "$env:APP_EXE" src/pyflowcharts/cli.py
+
+      - name: Upload the package
+        # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: flowcharts-desktop-${{ runner.os }}
+          path: |
+            build/dist/flowcharts-desktop-*.zip
+            build/dist/flowcharts-desktop-*.tar.gz
+          if-no-files-found: error
+          retention-days: 14

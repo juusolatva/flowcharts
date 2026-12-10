@@ -23,6 +23,7 @@ uv run pyflowcharts PATH -o OUTDIR       # run the CLI (files or directories)
 cmake -S desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release  # Qt 6 desktop preview
 cmake --build build/desktop --parallel
 ctest --test-dir build/desktop --output-on-failure           # native GUI tests
+uv run --group packaging python desktop/packaging/freeze_engine.py  # frozen engine for a package
 ```
 
 SVG/PNG output needs the system Graphviz `dot` binary (`sudo apt install graphviz`). Tests that need it are skipped when it's missing.
@@ -50,7 +51,7 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 - `src/pyflowcharts/cli_options.py`: the chart options, their validators and the exit codes; the desktop worker reuses its `--exclude` check.
 - `src/pyflowcharts/cli.py`: argument parsing, `--function` selection, warnings and exit codes.
 - `desktop/`: C++17 / Qt >= 6.4 Widgets desktop preview, built with CMake. Native graph items use Graphviz geometry; the GUI has no browser or HTTP dependency. Semantic navigation lives in `workspace.*`; rendering in `drawing.*`, `graphlayout.*` and `graphview.*`; application coordination in `mainwindow.*` / `mainwindow_data.cpp`.
-- `src/pyflowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. `workspace.py` holds the run: on each `refresh()` it checks whether the files changed (fingerprint of paths, keys and `stat()`, plus an open-probe for files that failed to read), waits for writes to settle, re-parses the whole run with the existing pipeline and publishes an immutable, numbered snapshot. `worker.py` serves the protocol and `layout.py` asks Graphviz for geometry. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. This is not yet a self-contained distribution; see `desktop/README.md`.
+- `src/pyflowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. `workspace.py` holds the run: on each `refresh()` it checks whether the files changed (fingerprint of paths, keys and `stat()`, plus an open-probe for files that failed to read), waits for writes to settle, re-parses the whole run with the existing pipeline and publishes an immutable, numbered snapshot. `worker.py` serves the protocol and `layout.py` asks Graphviz for geometry. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. Release packages freeze it with PyInstaller (`desktop/packaging/`, see `desktop/README.md`).
 
 ## Rules
 

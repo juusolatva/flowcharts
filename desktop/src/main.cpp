@@ -42,12 +42,13 @@ void reportLaunchError(const QString &message) {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName("flowcharts-desktop");
-    QCoreApplication::setApplicationVersion("0.1.0");
+    QCoreApplication::setApplicationVersion(FLOWCHARTS_VERSION);
     QCoreApplication::setOrganizationName("Flowcharts");
     QCommandLineParser parser;
     flowcharts::configureCommandLine(parser);
     parser.process(app);
-    const auto options = flowcharts::launchOptions(parser, FLOWCHARTS_PROJECT_DIR);
+    const auto options = flowcharts::launchOptions(parser, FLOWCHARTS_PROJECT_DIR,
+                                                   QCoreApplication::applicationDirPath());
     if (!options.error.isEmpty()) {
         reportLaunchError(options.error);
         return 1;

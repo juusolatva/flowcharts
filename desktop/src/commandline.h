@@ -16,6 +16,9 @@ struct LaunchOptions {
 };
 
 void configureCommandLine(QCommandLineParser &parser);
-LaunchOptions launchOptions(const QCommandLineParser &parser, const QString &projectDirectory);
+// The engine is the one given with --engine, else the bundled engine/flowcharts-engine in
+// applicationDirectory (a release package), else this checkout's worker run through uv.
+LaunchOptions launchOptions(const QCommandLineParser &parser, const QString &projectDirectory,
+                            const QString &applicationDirectory = {});
 
 } // namespace flowcharts

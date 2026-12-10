@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 option(FLOWCHARTS_COVERAGE "Instrument native tests for GCC coverage reports" OFF)
+option(FLOWCHARTS_PACKAGE "Install rules and a portable archive with the frozen engine" OFF)
+set(FLOWCHARTS_ENGINE_DIR "" CACHE PATH "Frozen engine directory for FLOWCHARTS_PACKAGE")
 if(FLOWCHARTS_COVERAGE)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         message(FATAL_ERROR "Native coverage currently requires GCC/gcov")
@@ -47,10 +49,15 @@ endif()
 
 qt_add_executable(flowcharts-desktop WIN32 src/main.cpp)
 target_link_libraries(flowcharts-desktop PRIVATE flowcharts-ui)
-# Development launcher only. Release bundles will supply an engine executable instead.
+# Development launcher, used when no bundled engine sits beside the executable.
 get_filename_component(FLOWCHARTS_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 target_compile_definitions(flowcharts-desktop PRIVATE
-    FLOWCHARTS_PROJECT_DIR="${FLOWCHARTS_PROJECT_DIR}")
+    FLOWCHARTS_PROJECT_DIR="${FLOWCHARTS_PROJECT_DIR}"
+    FLOWCHARTS_VERSION="${PROJECT_VERSION}")
+
+if(FLOWCHARTS_PACKAGE)
+    include(packaging/package.cmake)
+endif()
 
 if(BUILD_TESTING)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
