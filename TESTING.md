@@ -229,7 +229,10 @@ put(
     'if __name__ == "__main__":\n    run(print)\n',
 )
 
-put("errors/syntax.py", "def ok():\n    return 1\n\n\ndef broken(:\n    pass\n\n\ndef ok2():\n    return 2\n")
+put(
+    "errors/syntax.py",
+    "def ok():\n    return 1\n\n\ndef broken(:\n    pass\n\n\ndef ok2():\n    return 2\n",
+)
 put("errors/toplevel.py", "x = = 1\n\n\ndef fine():\n    return 1\n")
 put("errors/stray.py", "x = 1\nbreak\n")
 put("errors/empty.py", "")
@@ -237,11 +240,23 @@ put("errors/comments.py", "# only a comment\n")
 put("errors/bad_utf8.py", b"def f():\n    return '\xff'\n")
 put("errors/nul.py", b"def f():\n    return 1\x00\n")
 put("errors/cookie.py", "# coding: nope\ndef f():\n    pass\n")
-put("encodings/latin1.py", "# -*- coding: latin-1 -*-\ndef f():\n    return 'caf\xe9'\n".encode("latin-1"))
+put(
+    "encodings/latin1.py",
+    "# -*- coding: latin-1 -*-\ndef f():\n    return 'caf\xe9'\n".encode("latin-1"),
+)
 put("encodings/bom.py", b"\xef\xbb\xbfdef f():\n    return 1\n")
 put("encodings/crlf.py", b"def f(a):\r\n    if a:\r\n        return 1\r\n    return 2\r\n")
 
-for rel in (".hid/x.py", "__pycache__/x.py", ".h.py", "Up.PY", "sub/x.py", "skip/x.py", "tests/test_x.py", "gen_pb2.py"):
+for rel in (
+    ".hid/x.py",
+    "__pycache__/x.py",
+    ".h.py",
+    "Up.PY",
+    "sub/x.py",
+    "skip/x.py",
+    "tests/test_x.py",
+    "gen_pb2.py",
+):
     put(f"walk/{rel}", "def f():\n    return 1\n")
 put("walk/notes.txt", "not python\n")
 (root / "empty-dir").mkdir(parents=True, exist_ok=True)
@@ -263,7 +278,12 @@ nested = "".join(
 )
 put("size/big.py", "def big():\n" + nested + "    " * 13 + "f()\n\n\ndef small():\n    return 1\n")
 branches = "".join(f"    elif x == {i}:\n        y = g({i})\n" for i in range(1, 200))
-put("size/wide.py", "def wide(x):\n    if x == 0:\n        y = g(0)\n" + branches + "    return y\n\n\ndef g(v):\n    return v\n")
+put(
+    "size/wide.py",
+    "def wide(x):\n    if x == 0:\n        y = g(0)\n"
+    + branches
+    + "    return y\n\n\ndef g(v):\n    return v\n",
+)
 
 put("unicode/café.py", "def café():\n    return 1\n")
 put("unicode/日本.py", "def f():\n    return 1\n")
@@ -280,7 +300,10 @@ put(
     "engines/exit_early.py",
     "import sys\nsys.stderr.write('fake engine: giving up\\n')\nsys.stdin.readline()\nsys.exit(3)\n",
 )
-put("engines/garbage.py", "import sys\nsys.stdin.readline()\nprint('hello', flush=True)\nsys.stdin.read()\n")
+put(
+    "engines/garbage.py",
+    "import sys\nsys.stdin.readline()\nprint('hello', flush=True)\nsys.stdin.read()\n",
+)
 put(
     "engines/old_protocol.py",
     "import json, sys\nfor line in sys.stdin:\n    request = json.loads(line)\n"
