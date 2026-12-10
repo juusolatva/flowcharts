@@ -187,7 +187,9 @@ void MainWindow::buildActions() {
     view->addAction(m_sourceDock->toggleViewAction());
     view->addAction(m_diagnosticsDock->toggleViewAction());
     auto *search = view->addAction("&Search charts", m_browser, &ChartBrowser::focusSearch);
-    search->setShortcut(QKeySequence::Find);
+    // "/" as in the browser; a text field takes it as a character.
+    search->setShortcuts(QKeySequence::keyBindings(QKeySequence::Find)
+                         << QKeySequence(Qt::Key_Slash));
     buildChartOptionsMenu(view);
 }
 

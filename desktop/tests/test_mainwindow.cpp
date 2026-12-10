@@ -1,11 +1,13 @@
 #include "graphview.h"
 #include "mainwindow.h"
+#include "sourceview.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QDockWidget>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QStatusBar>
 #include <QTemporaryDir>
@@ -251,6 +253,28 @@ private slots:
         QCOMPARE(window.chartSettings().maxLabel, 25);
         QVERIFY(action->text().contains("(25)"));
         QTRY_VERIFY(text->toPlainText().contains(R"("max_label_length":25)"));
+    }
+    void slashFocusesTheSearchOutsideTextFields() {
+        MainWindow window(fakeEngine(), {});
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *search = window.findChild<QLineEdit *>();
+        auto *source = window.findChild<SourceView *>();
+        auto *graph = window.findChild<GraphView *>();
+        QVERIFY(search && source && graph);
+        search->setText("old");
+        source->setFocus();
+        QTest::keyClick(source, Qt::Key_Slash);
+        QTRY_VERIFY(search->hasFocus());
+        QCOMPARE(search->selectedText(), QString("old"));
+        QTest::keyClick(search, Qt::Key_Slash); // typed, as any other character
+        QCOMPARE(search->text(), QString("/"));
+        graph->setFocus();
+        QTest::keyClick(graph, Qt::Key_Slash);
+        QTRY_VERIFY(search->hasFocus());
+        graph->setFocus();
+        QTest::keySequence(graph, QKeySequence::Find);
+        QTRY_VERIFY(search->hasFocus());
     }
     void failedOpenReplacesAnalysingPlaceholder() {
         MainWindow window(fakeEngine(), {"--open-fails"});

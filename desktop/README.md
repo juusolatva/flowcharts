@@ -79,7 +79,8 @@ The chart flags of `pyflowcharts explore` set the starting chart options: `--var
 ## Current interactions
 
 - Dockable workspace, calls, source and diagnostics panes.
-- Case-insensitive file/function search (`Ctrl+F`).
+- Case-insensitive file/function search (`Ctrl+F` or `/`): Up and Down move the highlight over
+  the matching charts, Enter opens the highlighted one and Esc ends the search.
 - Files in folders built from their output keys, each named after its source file, with its
   functions and skipped functions in line order and the module chart last. Folders and files
   you collapse stay collapsed after a re-parse; a search shows every match.

@@ -52,6 +52,25 @@ static QString plain(const QString &text) {
     return Qt::convertFromPlainText(text, Qt::WhiteSpaceNoWrap);
 }
 
+// pkg/a.py has f, g and the skipped h; b.py has f.
+static Workspace searchWorkspace() {
+    auto a = browserEntry(
+        "pkg/a", "/p/pkg/a.py", 0,
+        {QJsonObject{{"qualname", "f"}, {"line", 1}}, QJsonObject{{"qualname", "g"}, {"line", 5}}});
+    a["skipped"] =
+        QJsonArray{QJsonObject{{"qualname", "h"}, {"line", 9}, {"message", "bad syntax"}}};
+    return browserWorkspace(
+        {a, browserEntry("b", "/p/b.py", 1, {QJsonObject{{"qualname", "f"}, {"line", 1}}})});
+}
+
+// The highlighted row as "file/chart", or "" when nothing is highlighted.
+static QString highlighted(const QTreeView &tree) {
+    const auto rows = tree.selectionModel()->selectedIndexes();
+    if (rows.isEmpty())
+        return {};
+    return rows[0].parent().data().toString() + '/' + rows[0].data().toString();
+}
+
 class ChartBrowserTest : public QObject {
     Q_OBJECT
 private slots:
@@ -342,6 +361,76 @@ private slots:
         QVERIFY(tree->viewport()->rect().intersects(tree->visualRect(tree->currentIndex())));
         QVERIFY(charts.isEmpty());
         QVERIFY(files.isEmpty());
+    }
+    void searchKeysMoveTheHighlightOverChartsWithoutNavigating() {
+        ChartBrowser browser;
+        browser.setWorkspace(searchWorkspace());
+        auto *search = browser.findChild<QLineEdit *>();
+        const auto *tree = browser.findChild<QTreeView *>();
+        QSignalSpy charts(&browser, &ChartBrowser::chartSelected);
+        QSignalSpy files(&browser, &ChartBrowser::fileSelected);
+        QTest::keyClick(search, Qt::Key_Down); // no search: nothing to move over
+        QCOMPARE(highlighted(*tree), QString());
+        QTest::keyClicks(search, "f");
+        QCOMPARE(highlighted(*tree), QString("a.py/f")); // the first match, skipping folders
+        QTest::keyClick(search, Qt::Key_Down);
+        QCOMPARE(highlighted(*tree), QString("b.py/f"));
+        QTest::keyClick(search, Qt::Key_Down);
+        QCOMPARE(highlighted(*tree), QString("b.py/f"));
+        QTest::keyClick(search, Qt::Key_Up);
+        QTest::keyClick(search, Qt::Key_Up);
+        QCOMPARE(highlighted(*tree), QString("a.py/f"));
+        QVERIFY(charts.isEmpty());
+        QVERIFY(files.isEmpty());
+        QCOMPARE(search->text(), QString("f"));
+    }
+    void enterOpensTheHighlightedMatchAndEndsTheSearch() {
+        ChartBrowser browser;
+        browser.setWorkspace(searchWorkspace());
+        auto *search = browser.findChild<QLineEdit *>();
+        QSignalSpy charts(&browser, &ChartBrowser::chartSelected);
+        QSignalSpy files(&browser, &ChartBrowser::fileSelected);
+        QTest::keyClicks(search, "zzz");
+        QTest::keyClick(search, Qt::Key_Return); // no match: nothing happens
+        QVERIFY(charts.isEmpty());
+        QCOMPARE(search->text(), QString("zzz"));
+        search->clear();
+        QTest::keyClicks(search, "f");
+        QTest::keyClick(search, Qt::Key_Down);
+        QTest::keyClick(search, Qt::Key_Return);
+        QCOMPARE(charts.size(), 1);
+        QCOMPARE(charts[0][0].toInt(), 1);
+        QCOMPARE(charts[0][1].toString(), QString("f"));
+        QCOMPARE(search->text(), QString());
+        // The chart already shown opens again, and skipped functions open as files.
+        browser.selectChart({1, "f"});
+        QTest::keyClicks(search, "b f");
+        QTest::keyClick(search, Qt::Key_Enter);
+        QCOMPARE(charts.size(), 2);
+        QTest::keyClicks(search, "a h"); // "h" alone matches "Call graph" too
+        QTest::keyClick(search, Qt::Key_Return);
+        QCOMPARE(files.size(), 1);
+        QCOMPARE(files[0][0].toString(), QString("/p/pkg/a.py"));
+        QCOMPARE(files[0][1].toString(), QString("h"));
+        QCOMPARE(charts.size(), 2);
+    }
+    void escapeEndsTheSearchAndShowsTheOpenChartAgain() {
+        ChartBrowser browser;
+        browser.setWorkspace(searchWorkspace());
+        auto *search = browser.findChild<QLineEdit *>();
+        const auto *tree = browser.findChild<QTreeView *>();
+        QSignalSpy charts(&browser, &ChartBrowser::chartSelected);
+        browser.selectChart({1, "f"});
+        QTest::keyClicks(search, "a g");
+        QCOMPARE(highlighted(*tree), QString("a.py/g"));
+        QTest::keyClick(search, Qt::Key_Escape);
+        QCOMPARE(search->text(), QString());
+        QCOMPARE(highlighted(*tree), QString("b.py/f"));
+        QCOMPARE(tree->currentIndex().data().toString(), QString("f"));
+        QCOMPARE(tree->currentIndex().parent().data().toString(), QString("b.py"));
+        QTest::keyClick(search, Qt::Key_Escape);
+        QCOMPARE(highlighted(*tree), QString("b.py/f"));
+        QVERIFY(charts.isEmpty());
     }
 };
 QTEST_MAIN(ChartBrowserTest)
