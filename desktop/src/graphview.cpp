@@ -11,6 +11,7 @@
 #include <QWheelEvent>
 #include <cmath>
 #include <memory>
+#include <utility>
 
 namespace flowcharts {
 namespace {
@@ -105,45 +106,58 @@ GraphView::GraphView(QWidget *parent) : QGraphicsView(parent) {
 }
 
 void GraphView::setGraph(const GraphLayout &graph, const QString &key) {
-    const bool same = key == m_key;
-    const auto previousSelection = same ? selectedNode() : QString{};
-    const auto center = mapToScene(viewport()->rect().center());
+    const auto view = viewToKeep(key);
     {
         const QSignalBlocker blocker(scene());
-        scene()->clear();
-        m_nodes.clear();
-        m_key = key;
-        m_message = graph.nodes.isEmpty() ? "No charts in this workspace" : QString{};
-        for (const auto &drawing : graph.decorations) {
-            auto *item = new DrawingItem(drawing);
-            item->setZValue(-2);
-            scene()->addItem(item);
-        }
-        for (const auto &drawing : graph.edges) {
-            auto *item = new DrawingItem(drawing);
-            item->setZValue(-1);
-            scene()->addItem(item);
-        }
-        for (const auto &node : graph.nodes) {
-            auto item = std::make_unique<DrawingItem>(node.drawing, node.id, node.tooltip);
-            m_nodes.insert(node.id, item.get());
-            scene()->addItem(item.release()); // the scene owns its items
-        }
-        scene()->setSceneRect(
-            graph.bounds.united(scene()->itemsBoundingRect()).adjusted(-30, -30, 30, 30));
-        if (same) {
-            centerOn(center);
-            if (m_nodes.contains(previousSelection))
-                m_nodes[previousSelection]->setSelected(true);
-        } else {
+        populate(graph, key);
+        if (view)
+            restore(*view);
+        else
             fitGraph();
-        }
     }
     viewport()->update();
     emit nodeSelected(selectedNode());
 }
 
+// The view a redraw of key keeps: the current one when the chart is redrawn, the parked one
+// when the chart comes back after a message (a notice, an error, "Laying out graph…"), and
+// none for any other chart, which also forgets the parked view.
+std::optional<GraphView::View> GraphView::viewToKeep(const QString &key) {
+    auto parked = std::exchange(m_parked, std::nullopt);
+    if (key == m_key)
+        return View{key, transform(), viewCenter(), selectedNode()};
+    if (parked && parked->key == key)
+        return parked;
+    return std::nullopt;
+}
+
+void GraphView::populate(const GraphLayout &graph, const QString &key) {
+    scene()->clear();
+    m_nodes.clear();
+    m_key = key;
+    m_message = graph.nodes.isEmpty() ? "No charts in this workspace" : QString{};
+    for (const auto &drawing : graph.decorations) {
+        auto *item = new DrawingItem(drawing);
+        item->setZValue(-2);
+        scene()->addItem(item);
+    }
+    for (const auto &drawing : graph.edges) {
+        auto *item = new DrawingItem(drawing);
+        item->setZValue(-1);
+        scene()->addItem(item);
+    }
+    for (const auto &node : graph.nodes) {
+        auto item = std::make_unique<DrawingItem>(node.drawing, node.id, node.tooltip);
+        m_nodes.insert(node.id, item.get());
+        scene()->addItem(item.release()); // the scene owns its items
+    }
+    scene()->setSceneRect(
+        graph.bounds.united(scene()->itemsBoundingRect()).adjusted(-30, -30, 30, 30));
+}
+
 void GraphView::clearGraph(const QString &message) {
+    if (!m_key.isEmpty())
+        m_parked = View{m_key, transform(), viewCenter(), selectedNode()};
     const QSignalBlocker blocker(scene());
     scene()->clear();
     m_nodes.clear();
@@ -152,6 +166,17 @@ void GraphView::clearGraph(const QString &message) {
     resetTransform();
     scene()->setSceneRect(0, 0, 1, 1);
     viewport()->update();
+}
+
+QPointF GraphView::viewCenter() const {
+    return mapToScene(viewport()->rect().center());
+}
+
+void GraphView::restore(const View &view) {
+    setTransform(view.transform);
+    centerOn(view.center);
+    if (auto *item = m_nodes.value(view.selection, nullptr))
+        item->setSelected(true);
 }
 
 QString GraphView::selectedNode() const {

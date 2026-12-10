@@ -107,7 +107,8 @@ The chart flags of the `pyflowcharts` CLI set the starting chart options: `--var
   set on the command line only.
 - Back/forward chart navigation (`Alt+Left` / `Alt+Right` on typical desktop keymaps).
 - Automatic file-change polling and settled re-parsing, including new/deleted directory inputs.
-- Retain pan/zoom and surviving node selection when the same chart is redrawn after a save.
+- Retain pan/zoom and surviving node selection when the same chart is redrawn after a save, and
+  when a chart comes back after a notice or error took its place.
 - Visible parse, read, layout and engine-startup errors. **File → Restart analysis engine**
   recovers from a stopped worker.
 

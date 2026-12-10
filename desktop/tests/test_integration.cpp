@@ -205,12 +205,15 @@ private slots:
         QVERIFY(back->isEnabled());
         back->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
+        graph->zoom(1.7);
+        const auto zoomed = graph->transform();
         writeSource(path, (kept + last).toUtf8());
         QTRY_COMPARE_WITH_TIMEOUT(graph->message(), QString(ChartGoneMessage), 10000);
         QCOMPARE(source->toPlainText(), kept + last);
         // Back in its place in the history: last is still ahead.
         writeSource(path, (kept + "def going():\n    return 1\n" + last).toUtf8());
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
+        QCOMPARE(graph->transform(), zoomed); // the view it had before the notice
         QVERIFY(forward->isEnabled());
         forward->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "last#start"), 10000);
