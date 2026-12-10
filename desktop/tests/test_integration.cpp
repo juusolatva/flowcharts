@@ -186,6 +186,17 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "0#going"), 15000);
         browser->chartSelected(0, "going");
         QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
+        // Back from a file view returns to the chart shown before it.
+        QAction *back = nullptr;
+        for (auto *action : window.findChildren<QAction *>()) {
+            if (action->text() == "Back")
+                back = action;
+        }
+        QVERIFY(back);
+        browser->fileSelected(path, {});
+        QVERIFY(back->isEnabled());
+        back->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "going#start"), 10000);
         writeSource(path, "def kept():\n    pass\n");
         QTRY_COMPARE_WITH_TIMEOUT(graph->message(), QString(ChartGoneMessage), 10000);
         QCOMPARE(source->toPlainText(), QString("def kept():\n    pass\n"));

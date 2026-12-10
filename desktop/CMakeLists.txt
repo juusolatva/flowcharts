@@ -25,7 +25,7 @@ add_library(flowcharts-ui STATIC
     src/commandline.cpp src/commandline.h
     src/protocol.cpp src/protocol.h
     src/engineclient.cpp src/engineclient.h
-    src/chartref.h
+    src/chartref.h src/history.h
     src/callindex.cpp src/callindex.h
     src/workspace.cpp src/workspace_calls.cpp src/workspace.h
     src/drawing.cpp src/drawing.h
@@ -55,7 +55,7 @@ target_compile_definitions(flowcharts-desktop PRIVATE
 if(BUILD_TESTING)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
     foreach(test_name IN ITEMS
-            commandline protocol workspace workspacecalls drawing graphlayout widgets chartbrowser engineclient
+            commandline protocol history workspace workspacecalls drawing graphlayout widgets chartbrowser engineclient
             mainwindow)
         qt_add_executable(test-${test_name} tests/test_${test_name}.cpp)
         target_link_libraries(test-${test_name} PRIVATE flowcharts-ui Qt6::Test)

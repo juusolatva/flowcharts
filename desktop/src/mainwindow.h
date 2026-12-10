@@ -2,6 +2,7 @@
 
 #include "chartsettings.h"
 #include "engineclient.h"
+#include "history.h"
 #include "workspace.h"
 
 #include <QMainWindow>
@@ -99,20 +100,6 @@ private:
         }
     };
     Requests m_requests;
-    struct History {
-        QVector<ChartRef> refs;
-        int index = -1;
-        // The view shown is no entry (a file, or a notice where a chart was): it stands just
-        // after refs[index], so Back returns to that entry.
-        bool outside = false;
-        QAction *back = nullptr;
-        QAction *forward = nullptr;
-        int target(int delta) const { return index + delta + (outside && delta < 0 ? 1 : 0); }
-        void updateActions() const {
-            back->setEnabled(target(-1) >= 0);
-            forward->setEnabled(target(1) < refs.size());
-        }
-    };
     History m_history;
     ChartBrowser *m_browser;
     CallsPanel *m_calls;
