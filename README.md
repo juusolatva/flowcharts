@@ -7,9 +7,9 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-blue)](https://www.python.org/downloads/)
 
-`pyflowcharts` reads Python source files (or whole directories of them) and draws a **control-flow flowchart for every function**: branches, loops, `try`/`except`/`finally`, `match`, `with`, returns and raises. The start node shows the function's parameters, return nodes show the returned value, and variable assignments can optionally be shown too. A file whose top level does work, such as a script with an `if __name__ == "__main__":` block, also gets a module-level chart. Each run also draws a **call graph** of the charted functions, clustered by file. Charts are written as SVG/PNG images, DOT, Mermaid, and JSON, or browsed in a local web app that updates as you edit (see [Exploring](#exploring)).
+`pyflowcharts` reads Python source files (or whole directories of them) and draws a **control-flow flowchart for every function**: branches, loops, `try`/`except`/`finally`, `match`, `with`, returns and raises. The start node shows the function's parameters, return nodes show the returned value, and variable assignments can optionally be shown too. A file whose top level does work, such as a script with an `if __name__ == "__main__":` block, also gets a module-level chart. Each run also draws a **call graph** of the charted functions, clustered by file. Charts are written as SVG/PNG images, DOT, Mermaid, and JSON, or browsed in a desktop app that updates as you edit (see [Desktop app](#desktop-app-preview)).
 
-The JSON output (schema version 3) is the stable, machine-readable format. It holds the full graph, source locations and every call with its resolved target, and is meant for other tools, such as the explorer.
+The JSON output (schema version 3) is the stable, machine-readable format. It holds the full graph, source locations and every call with its resolved target, and is meant for other tools.
 
 ## Installation
 
@@ -100,60 +100,28 @@ A parameter named like a function hides it, as in Python. Not resolved: shadowin
 | 1 | A function was skipped because of a syntax error or the size limit (a warning names it; the other functions are still written), a file could not be read or decoded, an output file could not be written, a picture could not be rendered (Graphviz failed, or took longer than 5 minutes), a directory could not be read, an unknown `--function`, or two inputs would write the same outputs |
 | 2 | SVG/PNG requested but Graphviz `dot` is not installed (other formats are still written) |
 
-## Native desktop GUI (preview)
+## Desktop app (preview)
 
-A C++ / Qt Widgets explorer is being developed alongside the browser app. The first working
-slice opens files/directories, shows native interactive flowcharts and a call graph, links node
-selection to source lines, and updates after saves. The Python analysis engine is unchanged;
-it runs in a separate worker behind a versioned interface, ready for a future C++ replacement.
+A C++ / Qt Widgets app browses the charts of a run. It opens files and directories, shows
+native interactive flowcharts and the call graph, lists each chart's callers and callees,
+links nodes to their source lines, and re-parses the run when you save a file. The Python
+analysis engine is unchanged: it runs in a separate worker behind a versioned interface, ready
+for a future C++ replacement. The app replaces the browser explorer, `pyflowcharts explore`,
+which has been removed.
 
 ```bash
+uv sync
 cmake -S desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release
 cmake --build build/desktop --parallel
 ./build/desktop/flowcharts-desktop src/
 ```
 
-Requires Qt 6 development files, a C++17 compiler, CMake, and the existing `uv`/Graphviz setup.
-This is a **development preview, not yet a self-contained installer**. See
+It takes the chart options of the command line (`--variables`, `--no-parameters`,
+`--no-returns`, `--no-module`, `--max-label N`, `--exclude GLOB`). It requires Qt 6
+development files, a C++17 compiler, CMake, and the existing `uv`/Graphviz setup. This is a
+**development preview, not yet a self-contained installer**. See
 [`desktop/README.md`](desktop/README.md) for Linux/Windows builds, controls, tests and remaining
 work, and [`docs/desktop-protocol.md`](docs/desktop-protocol.md) for the replaceable engine interface.
-
-## Exploring
-
-```bash
-uv run pyflowcharts explore src/                  # browse a tree in the browser
-uv run pyflowcharts explore a.py b.py --port 8765 --no-browser
-```
-
-`explore` parses the given files or directories, starts a local web app and opens it in your browser (the URL is also printed). It needs the Graphviz `dot` executable, since the server draws the charts.
-
-The app opens on the run's call graph. The sidebar lists the files and their charts, with a search box above them.
-
-- Click a function in the call graph or the sidebar to open its flowchart. Each chart has its own address, so the browser's back and forward buttons work.
-- The top bar shows **Called by** and **Calls** links for the open chart.
-- Nodes that call charted functions are underlined. Click a node to select it: its source lines are highlighted and the strip above the chart lists its calls. Double-click it to open the callee when it calls exactly one charted function.
-- Click a source line to select the node that covers it. If the line belongs to another function, a "go to" link opens that one. The source pane can be collapsed.
-- Drag to pan and use the mouse wheel to zoom; the fit, + and − buttons reset and step the zoom.
-- Press `/` to search by function name or file path; arrow keys move through the matches and Enter opens one.
-- Light and dark mode follow the system setting.
-
-| Option | Meaning |
-|---|---|
-| `--port N` | Port to listen on, 0 to 65535 (default 0, a free port) |
-| `--no-browser` | Only print the URL |
-| `--version` | Print the version and exit |
-| `--variables`, `--no-parameters`, `--no-returns`, `--no-module`, `--max-label N` | As for charting |
-| `--exclude GLOB ...` | As for charting; put the input paths before it |
-
-`-o`, `-f`, `--function` and `--no-call-graph` do not exist here. A file literally named `explore` must be passed as `./explore`.
-
-The server listens on `127.0.0.1` only and rejects requests for other host names. The printed URL carries a random token that is exchanged for a cookie (named per port, so two explorers can run side by side); requests without it get 403. Browsers send cookies to every server on `127.0.0.1`/`localhost` regardless of port, so other local servers you run can see the token cookie; it stays valid only while that explorer runs. Press Ctrl+C to stop.
-
-The explorer watches the files and directories you gave it, including files added or deleted later. Within a second or two of saving a change, it re-parses the whole run, so charts, calls and source stay current, and the browser updates itself while keeping the selected node and, if you moved it, your pan and zoom. The dot beside the search box is green when connected, yellow while re-parsing and red while reconnecting. A tab in the background closes its live connection and catches up when you return to it.
-
-Problems stay visible instead of stopping the run. A function skipped because of a syntax error is listed in the sidebar with a warning sign; opening it shows the message and highlights the line in the source. A file that cannot be read or decoded is listed with a warning sign too. Opening it shows the error, and so does any of its charts that you have open when the error appears. A file with nothing to chart is greyed out. If a file added while running would have the same name as an existing one, only the first is shown and a collision message explains why. The warnings counter in the sidebar lists everything.
-
-At startup the explorer exits with code 1 when nothing could be parsed and there were errors (a missing file, an unsupported type), when two inputs map to the same name, or when the port cannot be used; with code 2 when Graphviz is missing. A directory with no source files yet only gives a warning, and the explorer waits for files to appear.
 
 ## How code maps to the chart
 
@@ -186,10 +154,10 @@ Each `finally` body is drawn once for every way out of its `try`, so cleanup nes
 
 ```bash
 uv run pytest          # tests
-node --test 'tests/js/*.test.mjs'   # explorer front-end tests (Node 24, no npm packages)
 uv run ruff check      # lint
 uv run ruff format     # format
 uv run pyright         # type check
+ctest --test-dir build/desktop --output-on-failure   # desktop app tests, after building it
 ```
 
 The architecture is frontend (tree-sitter, Python only for now) → language-neutral CFG engine → IR → backends (JSON, Graphviz, Mermaid). See `AGENTS.md` for the architecture and project rules.

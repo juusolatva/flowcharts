@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Container, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -16,7 +16,7 @@ from pyflowcharts.frontends import supported_extensions
 
 _SKIPPED_DIRS = frozenset({"__pycache__"})
 _HINT = "run them separately with different --output directories"
-EXPLORE_HINT = "explore them separately or explore their parent directory"
+DUPLICATE_HINT = "open them separately or open their parent directory"
 
 
 @dataclass(frozen=True)
@@ -128,62 +128,51 @@ def _dedupe(found: list[Input]) -> list[Input]:
     return list(by_file.values())
 
 
-def collision_error(
-    inputs: list[Input],
-    reserved: Mapping[str, str] | None = None,
-    *,
-    hint: str = _HINT,
-    allow_prefixes: bool = False,
-    fold_case: bool = False,
-) -> str | None:
+def collision_error(inputs: list[Input], reserved: Mapping[str, str] | None = None) -> str | None:
     """The error for two inputs whose outputs would overlap, or ``None``: a key in
     ``reserved`` (mapped to the message tail explaining why), the same key, or one key whose
-    segments are a proper prefix of another's (``OUTDIR/K/`` is shared; skipped when
-    ``allow_prefixes``). ``hint`` ends the same-key and prefix messages. With ``fold_case``,
-    keys are compared as a case-insensitive file system would (``A`` and ``a`` collide)."""
-    fold = case_key if fold_case else _same
+    segments are a proper prefix of another's (``OUTDIR/K/`` is shared). Keys are compared as
+    a case-insensitive file system would (``A`` and ``a`` collide)."""
     return (
-        _reserved_collision(inputs, reserved or {}, fold)
-        or _same_key_collision(inputs, fold, hint)
-        or (None if allow_prefixes else _prefix_collision(inputs, fold, hint))
+        _reserved_collision(inputs, reserved or {})
+        or _same_key_collision(inputs)
+        or _prefix_collision(inputs)
     )
 
 
-def _folded_parts(item: Input, fold: Callable[[str], str]) -> tuple[str, ...]:
-    return tuple(fold(part) for part in item.key.parts)
+def _folded_parts(item: Input) -> tuple[str, ...]:
+    return tuple(case_key(part) for part in item.key.parts)
 
 
-def _reserved_collision(
-    inputs: list[Input], reserved: Mapping[str, str], fold: Callable[[str], str]
-) -> str | None:
-    taken = {fold(key): (key, reason) for key, reason in reserved.items()}
+def _reserved_collision(inputs: list[Input], reserved: Mapping[str, str]) -> str | None:
+    taken = {case_key(key): (key, reason) for key, reason in reserved.items()}
     for item in inputs:
-        if (hit := taken.get(fold(item.key.as_posix()))) is not None:
+        if (hit := taken.get(case_key(item.key.as_posix()))) is not None:
             key, reason = hit
             how = "" if key == item.key.as_posix() else f", which differs only in case from '{key}'"
             return f"error: output name collision: {item.path} maps to '{item.key}'{how}; {reason}"
     return None
 
 
-def _same_key_collision(inputs: list[Input], fold: Callable[[str], str], hint: str) -> str | None:
+def _same_key_collision(inputs: list[Input]) -> str | None:
     by_key: dict[tuple[str, ...], Input] = {}
     for item in inputs:
-        parts = _folded_parts(item, fold)
+        parts = _folded_parts(item)
         if (first := by_key.get(parts)) is not None:
             if first.key == item.key:
                 maps = f"both map to '{item.key}'"
             else:
                 maps = f"map to '{first.key}' and '{item.key}', which differ only in case"
-            return f"error: output name collision: {first.path} and {item.path} {maps}; {hint}"
+            return f"error: output name collision: {first.path} and {item.path} {maps}; {_HINT}"
         by_key[parts] = item
     return None
 
 
-def _prefix_collision(inputs: list[Input], fold: Callable[[str], str], hint: str) -> str | None:
+def _prefix_collision(inputs: list[Input]) -> str | None:
     """Called only when no two keys are equal, so each folded key maps to one input."""
-    by_key = {_folded_parts(item, fold): item for item in inputs}
+    by_key = {_folded_parts(item): item for item in inputs}
     for item in inputs:
-        parts = _folded_parts(item, fold)
+        parts = _folded_parts(item)
         for n in range(1, len(parts)):
             if (short := by_key.get(parts[:n])) is not None:
                 case = (
@@ -194,13 +183,9 @@ def _prefix_collision(inputs: list[Input], fold: Callable[[str], str], hint: str
                 return (
                     f"error: output name collision: {short.path} maps to '{short.key}' and "
                     f"{item.path} to '{item.key}', which would share the directory "
-                    f"'{short.key}'{case}; {hint}"
+                    f"'{short.key}'{case}; {_HINT}"
                 )
     return None
-
-
-def _same(name: str) -> str:
-    return name
 
 
 def case_key(name: str) -> str:
@@ -222,6 +207,6 @@ def drop_duplicate_keys(inputs: list[Input]) -> tuple[list[Input], list[str]]:
         else:
             messages.append(
                 f"error: output name collision: {other.path} and {item.path} "
-                f"both map to '{item.key}'; {EXPLORE_HINT}; showing only {other.path}"
+                f"both map to '{item.key}'; {DUPLICATE_HINT}; showing only {other.path}"
             )
     return kept, messages

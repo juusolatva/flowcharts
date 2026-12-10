@@ -8,4 +8,3 @@ __pycache__/
 flowcharts/
 .coverage
 coverage.xml
-lcov.info

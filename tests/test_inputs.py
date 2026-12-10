@@ -5,7 +5,7 @@ import pytest
 from conftest import present
 
 from pyflowcharts.inputs import (
-    EXPLORE_HINT,
+    DUPLICATE_HINT,
     Input,
     collision_error,
     drop_duplicate_keys,
@@ -199,19 +199,6 @@ def test_reserved_key_collision(tmp_path):
     assert collision_error(expand([tmp_path / "sub"], []).inputs) is None  # no reservation given
 
 
-def test_collision_hint_is_configurable(tmp_path):
-    a = Input(tmp_path / "a/x.py", PurePosixPath("x"), True)
-    b = Input(tmp_path / "b/x.py", PurePosixPath("x"), True)
-    assert present(collision_error([a, b], hint=EXPLORE_HINT)).endswith(EXPLORE_HINT)
-
-
-def test_prefix_keys_allowed_when_requested(tmp_path):
-    short = Input(tmp_path / "mod.py", PurePosixPath("mod"), True)
-    long = Input(tmp_path / "mod/x.py", PurePosixPath("mod/x"), False)
-    assert collision_error([short, long], allow_prefixes=True) is None
-    assert collision_error([short, long]) is not None
-
-
 def test_drop_duplicate_keys_keeps_first(tmp_path):
     a = Input(tmp_path / "a/x.py", PurePosixPath("x"), False)
     b = Input(tmp_path / "b/x.py", PurePosixPath("x"), False)
@@ -219,7 +206,7 @@ def test_drop_duplicate_keys_keeps_first(tmp_path):
     assert kept == [a]
     expected = (
         f"error: output name collision: {a.path} and {b.path} both map to 'x'; "
-        f"{EXPLORE_HINT}; showing only {a.path}"
+        f"{DUPLICATE_HINT}; showing only {a.path}"
     )
     assert messages == [expected]
 
@@ -232,37 +219,35 @@ CASE = "which differ only in case"
 HINT = "run them separately with different --output directories"
 
 
-def test_keys_differing_only_in_case_collide_when_folding():
+def test_keys_differing_only_in_case_collide():
     a, b = inp("A.py", "A"), inp("a.py", "a")
-    assert collision_error([a, b]) is None  # exact comparison, as the explorer uses
-    assert collision_error([a, b], fold_case=True) == (
+    assert collision_error([a, b]) == (
         f"error: output name collision: A.py and a.py map to 'A' and 'a', {CASE}; {HINT}"
     )
     nested = [inp("d/x.py", "d/x"), inp("D/x.py", "D/x")]
-    assert f"map to 'd/x' and 'D/x', {CASE}" in present(collision_error(nested, fold_case=True))
+    assert f"map to 'd/x' and 'D/x', {CASE}" in present(collision_error(nested))
 
 
-def test_exact_same_key_message_is_unchanged_when_folding():
+def test_exact_same_key_message_does_not_mention_case():
     same = [inp("a/x.py", "x"), inp("b/x.py", "x")]
-    assert collision_error(same, fold_case=True) == collision_error(same)
+    assert collision_error(same) == (
+        f"error: output name collision: a/x.py and b/x.py both map to 'x'; {HINT}"
+    )
 
 
-def test_case_only_prefix_collides_when_folding():
+def test_case_only_prefix_collides():
     # A.py's function foo writes A/foo.svg; a/foo.py's module chart writes a/foo.svg.
     inputs = [inp("A.py", "A"), inp("a/foo.py", "a/foo")]
-    assert collision_error(inputs) is None
-    assert collision_error(inputs, fold_case=True) == (
+    assert collision_error(inputs) == (
         "error: output name collision: A.py maps to 'A' and a/foo.py to 'a/foo', which would "
         f"share the directory 'A' (the names differ only in case); {HINT}"
     )
-    assert collision_error(inputs, fold_case=True, allow_prefixes=True) is None
 
 
-def test_case_only_reserved_key_collides_when_folding():
+def test_case_only_reserved_key_collides():
     inputs = [inp("CallGraph.py", "CallGraph")]
     reserved = {"callgraph": "it is reserved"}
-    assert collision_error(inputs, reserved) is None
-    assert collision_error(inputs, reserved, fold_case=True) == (
+    assert collision_error(inputs, reserved) == (
         "error: output name collision: CallGraph.py maps to 'CallGraph', which differs only "
         "in case from 'callgraph'; it is reserved"
     )
@@ -270,5 +255,5 @@ def test_case_only_reserved_key_collides_when_folding():
 
 def test_case_folding_is_per_character():
     # As for function names in output.py: "ß" is not "ss", but "σ" and "ς" clash.
-    assert collision_error([inp("ß.py", "ß"), inp("ss.py", "ss")], fold_case=True) is None
-    assert collision_error([inp("σ.py", "σ"), inp("ς.py", "ς")], fold_case=True) is not None
+    assert collision_error([inp("ß.py", "ß"), inp("ss.py", "ss")]) is None
+    assert collision_error([inp("σ.py", "σ"), inp("ς.py", "ς")]) is not None

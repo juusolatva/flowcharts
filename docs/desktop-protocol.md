@@ -139,7 +139,7 @@ Other errors: `no_workspace`, `unknown_method`, `not_found`, `stale_generation`,
 
 ## Snapshot
 
-The explorer's existing `snapshot_json` fields are reused: `generation`, `entries`, `messages`
+The snapshot has the fields of `snapshot_json` in `src/pyflowcharts/desktop/workspace.py`: `generation`, `entries`, `messages`
 and `edges`. One additional **transport** field, `documents`, carries the engine-decoded source
 along with each semantic document:
 
