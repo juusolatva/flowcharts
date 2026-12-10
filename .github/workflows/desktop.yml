@@ -163,7 +163,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/unpacked"
           tar -xzf build/dist/flowcharts-desktop-*.tar.gz -C "$RUNNER_TEMP/unpacked"
           app=$(echo "$RUNNER_TEMP"/unpacked/flowcharts-desktop-*)
-          echo "APP_BIN=$app/bin" >> "$GITHUB_ENV"
+          echo "FLOWCHARTS_TEST_APP_DIR=$app/bin" >> "$GITHUB_ENV"
           echo "APP_EXE=$app/bin/flowcharts-desktop" >> "$GITHUB_ENV"
           (cd "$app" && find . -path ./bin/engine/_internal -prune -o -print | sort)
 
@@ -174,17 +174,20 @@ jobs:
           $zip = Get-ChildItem build/dist/flowcharts-desktop-*.zip
           Expand-Archive $zip.FullName -DestinationPath "$env:RUNNER_TEMP/unpacked"
           $app = (Get-ChildItem "$env:RUNNER_TEMP/unpacked")[0].FullName
-          "APP_BIN=$app" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "FLOWCHARTS_TEST_APP_DIR=$app" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "APP_EXE=$app/flowcharts-desktop.exe" |
             Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Get-ChildItem $app -Recurse -Name -Exclude _internal |
             Where-Object { $_ -notlike 'engine\_internal\*' } | Sort-Object
+          # Qt's DLLs belong beside the program, and windeployqt's extras are left out.
+          $stray = @('bin', 'opengl32sw.dll', 'D3Dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll') |
+            Where-Object { Test-Path (Join-Path $app $_) }
+          if ($stray) { throw "Unexpected in the package: $($stray -join ', ')" }
 
-      # The real-worker integration tests, with the packaged engine instead of uv.
+      # The real-worker integration tests, with the packaged engine instead of uv
+      # (FLOWCHARTS_TEST_APP_DIR, set when unpacking).
       - name: Test the packaged engine
         run: ctest --test-dir build/package -C Release -R desktop-integration --output-on-failure
-        env:
-          FLOWCHARTS_TEST_APP_DIR: ${{ env.APP_BIN }}
 
       - name: Start the packaged app (Linux)
         if: runner.os == 'Linux'

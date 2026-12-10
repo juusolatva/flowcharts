@@ -38,12 +38,24 @@ install(FILES
     DESTINATION .)
 install(DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/licenses" DESTINATION .)
 
+set(deploy_options "")
+if(WIN32)
+    # Leave out Mesa's software OpenGL and Microsoft's shader compiler: Widgets draws without
+    # them, and neither licence is in THIRD-PARTY-NOTICES.txt.
+    set(deploy_options DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler)
+endif()
 qt_generate_deploy_app_script(
     TARGET flowcharts-desktop
     OUTPUT_SCRIPT deploy_script
     NO_TRANSLATIONS
     NO_COMPILER_RUNTIME
+    ${deploy_options}
 )
+if(WIN32)
+    # Qt took its default from CMAKE_INSTALL_BINDIR when find_package(Qt6) ran, before the
+    # override above, and would put its DLLs in bin\ away from the program.
+    install(CODE [[set(QT_DEPLOY_BIN_DIR ".")]])
+endif()
 install(SCRIPT "${deploy_script}")
 
 # The MSVC runtime as plain DLLs beside the program, so nothing has to be installed.
