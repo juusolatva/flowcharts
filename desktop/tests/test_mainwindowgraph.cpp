@@ -69,7 +69,7 @@ private slots:
         MainWindow window(fakeEngine(),
                           {"--graph-layout", "--graph-generation=99", "--graph-delay=800"});
         window.show();
-        auto *graph = window.findChild<GraphView *>();
+        const auto *graph = window.findChild<GraphView *>();
         QSignalSpy drawn(graph, &GraphView::nodeSelected); // emitted by every drawn graph
         window.openPaths({"/project"});
         QTRY_COMPARE(window.windowTitle(), CallGraphTitle);
@@ -82,7 +82,7 @@ private slots:
     void answersToReplacedGraphRequestsAreDropped() {
         MainWindow window(fakeEngine(), {"--graph-layout", "--graph-delay=1000", "--with-chart"});
         window.show();
-        auto *graph = window.findChild<GraphView *>();
+        const auto *graph = window.findChild<GraphView *>();
         auto *browser = window.findChild<ChartBrowser *>();
         QSignalSpy drawn(graph, &GraphView::nodeSelected); // emitted by every drawn graph
         window.openPaths({"/project"});
