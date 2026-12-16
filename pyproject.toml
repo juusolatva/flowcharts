@@ -21,7 +21,7 @@ dev = [
     "ruff",
 ]
 native-coverage = [
-    "gcovr==8.8",
+    "gcovr==8.9",
 ]
 # Freezes the desktop engine into a portable executable (desktop/packaging/).
 packaging = [
