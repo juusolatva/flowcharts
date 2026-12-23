@@ -26,7 +26,7 @@ native-coverage = [
 # Freezes the desktop engine into a portable executable (desktop/packaging/).
 packaging = [
     "pyinstaller==6.22.3",
-    "pyinstaller-hooks-contrib==2026.10",
+    "pyinstaller-hooks-contrib==2026.11",
 ]
 
 [build-system]
