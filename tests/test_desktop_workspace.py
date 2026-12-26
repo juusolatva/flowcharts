@@ -339,3 +339,18 @@ def test_permanent_decode_errors_do_not_reparse_every_poll(tmp_path):
     assert ws.current().entries[0].error is not None
     assert ws.refresh() is False
     assert ws.current().generation == 1
+
+
+def test_go_package_linking_vendor_skip_and_reload(tmp_path):
+    login = write(tmp_path / "internal/auth/login.go", "package auth\nfunc Login() { sign() }\n")
+    write(tmp_path / "internal/auth/token.go", "package auth\nfunc sign() {}\n")
+    write(tmp_path / "vendor/dep/dep.go", "package dep\nfunc Skip() {}\n")
+    ws = make([tmp_path])
+    snap = ws.current()
+    assert [e.key for e in snap.entries] == ["internal/auth/login", "internal/auth/token"]
+    call = snap.documents[0].functions[0].calls[0]
+    assert call.target is not None
+    assert (call.target.module, call.target.qualname) == ("internal/auth", "sign")
+    bump(login, "package auth\nfunc Login() { sign() }\nfunc Logout() {}\n")
+    assert ws.refresh() is True
+    assert [f.qualname for f in ws.current().entries[0].functions] == ["Login", "Logout"]

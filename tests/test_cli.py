@@ -509,3 +509,71 @@ def test_explore_is_an_ordinary_path(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         main(["--help"])
     assert "explore" not in capsys.readouterr().out
+
+
+def test_go_cli_flags_and_deterministic_outputs(tmp_path):
+    src = write(
+        tmp_path,
+        "sample.go",
+        "package main\n"
+        "func keep(veryLongParamName int) int {\n"
+        "    localVar := 1\n"
+        "    return localVar\n"
+        "}\n"
+        "func skip() {}\n",
+    )
+    flags = [
+        "--function",
+        "keep",
+        "--variables",
+        "--no-parameters",
+        "--no-returns",
+        "--no-module",
+        "--max-label",
+        "18",
+        "-f",
+        "json",
+        "dot",
+        "mermaid",
+    ]
+    out1, out2 = tmp_path / "o1", tmp_path / "o2"
+    assert main([str(src), "-o", str(out1), *flags]) == 0
+    assert main([str(src), "-o", str(out2), *flags]) == 0
+    assert (out1 / "sample.json").read_text() == (out2 / "sample.json").read_text()
+    assert (out1 / "sample/keep.dot").read_text() == (out2 / "sample/keep.dot").read_text()
+    assert (out1 / "sample/keep.mmd").read_text() == (out2 / "sample/keep.mmd").read_text()
+    assert not (out1 / "sample/skip.dot").exists()
+    doc = from_json((out1 / "sample.json").read_text())
+    labels = {n.label for n in doc.functions[0].nodes}
+    assert {"func keep(...)", "localVar := 1", "return"} <= labels
+
+
+def test_mixed_language_directory_skips_vendor_and_excludes_go_tests(tmp_path):
+    root = tmp_path / "repo"
+    write(root / "internal/auth", "login.go", "package auth\nfunc Login() { signToken() }\n")
+    write(root / "internal/auth", "token.go", "package auth\nfunc signToken() {}\n")
+    write(root / "internal/auth", "auth_test.go", "package auth_test\nfunc TestLogin() {}\n")
+    write(root / "vendor/dep", "dep.go", "package dep\nfunc Vendored() {}\n")
+    write(root, "tool.py", "def run():\n    return 1\n")
+    out = tmp_path / "o"
+    args = [str(root), "-o", str(out), "--exclude", "*_test.go", "-f", "json", "dot"]
+    assert main(args) == 0
+    assert (out / "internal/auth/login.json").exists()
+    assert (out / "tool.json").exists()
+    assert not (out / "internal/auth/auth_test.json").exists()
+    assert not (out / "vendor").exists()
+    callgraph = (out / "callgraph.dot").read_text()
+    assert "internal/auth" in callgraph
+    assert "->" in callgraph
+    call = from_json((out / "internal/auth/login.json").read_text()).functions[0].calls[0]
+    assert present(call.target).qualname == "signToken"
+
+
+def test_cross_language_stem_collision_fails_before_writing(tmp_path, capsys):
+    root = tmp_path / "repo"
+    write(root, "foo.py", "def f(): pass\n")
+    write(root, "foo.go", "package main\nfunc f() {}\n")
+    out = tmp_path / "o"
+    assert main([str(root), "-o", str(out), "-f", "json"]) == 1
+    assert "both map to 'foo'" in capsys.readouterr().err
+    assert not out.exists()

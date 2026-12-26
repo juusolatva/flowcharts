@@ -5,10 +5,12 @@
 #include <QAction>
 #include <QApplication>
 #include <QDockWidget>
+#include <QFileDialog>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -286,6 +288,31 @@ private slots:
         const auto *graph = window.findChild<GraphView *>();
         window.openPaths({"/project"});
         QTRY_VERIFY(graph->message().contains("open failed"));
+    }
+    void openFilesDialogOffersPythonAndGoFilters() {
+        const bool wasNonNative = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
+        const auto restore = qScopeGuard([wasNonNative] {
+            QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, wasNonNative);
+        });
+        MainWindow window(fakeEngine(), {});
+        window.show();
+        QAction *openAction = nullptr;
+        for (auto *action : window.findChildren<QAction *>()) {
+            if (action->text() == "Open &files…")
+                openAction = action;
+        }
+        QVERIFY(openAction);
+        QStringList filters;
+        QTimer::singleShot(0, [&filters] {
+            if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+                filters = dialog->nameFilters();
+                dialog->reject();
+            }
+        });
+        openAction->trigger();
+        QCOMPARE(filters, (QStringList{"Source files (*.py *.go)", "Python (*.py)", "Go (*.go)",
+                                       "All files (*)"}));
     }
 };
 QTEST_MAIN(MainWindowTest)

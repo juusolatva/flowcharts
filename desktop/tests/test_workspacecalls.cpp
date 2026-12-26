@@ -115,6 +115,28 @@ private slots:
         QVERIFY(workspace.target({}, "1#<module>") == ChartRef(1, "<module>"));
         QVERIFY(!workspace.target({}, "0#<module>").has_value()); // a.py has no module chart
     }
+    void multiFileSharedModulePackageResolvesDistinctTargets() {
+        QJsonObject login{
+            {"qualname", "Login"},
+            {"nodes", QJsonArray{QJsonObject{
+                          {"id", "n1"}, {"location", QJsonObject{{"line", 2}, {"end_line", 2}}}}}},
+            {"calls", QJsonArray{call("Sign()", "internal/auth", "Sign", "n1")}}};
+        QJsonObject sign{{"qualname", "Sign"}};
+        Workspace workspace;
+        QString error;
+        QVERIFY(workspace.setSnapshot(
+            {{"generation", 1},
+             {"entries", QJsonArray{}},
+             {"documents",
+              QJsonArray{document("/internal/auth/login.go", "internal/auth", {login}),
+                         document("/internal/auth/token.go", "internal/auth", {sign})}}},
+            error));
+        QVERIFY(workspace.target({0, "Login"}, "n1") == ChartRef(1, "Sign"));
+        const auto details = workspace.nodeDetails({0, "Login"}, "n1");
+        QCOMPARE(details.calls.size(), 1);
+        QCOMPARE(details.calls[0].label, QString("internal/auth.Sign"));
+        QVERIFY(details.calls[0].chart == ChartRef(1, "Sign"));
+    }
 };
 QTEST_MAIN(WorkspaceCallsTest)
 #include "test_workspacecalls.moc"

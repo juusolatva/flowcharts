@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 
 from pyflowcharts.frontends import supported_extensions
 
-_SKIPPED_DIRS = frozenset({"__pycache__"})
+_SKIPPED_DIRS = frozenset({"__pycache__", "vendor"})
 _HINT = "run them separately with different --output directories"
 DUPLICATE_HINT = "open them separately or open their parent directory"
 

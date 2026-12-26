@@ -146,8 +146,9 @@ void MainWindow::buildActions() {
     auto *toolbar = addToolBar("Navigation");
     toolbar->setObjectName("navigationToolbar");
     auto *open = file->addAction("Open &files…", this, [this] {
-        const auto paths = QFileDialog::getOpenFileNames(this, "Open source files", {},
-                                                         "Source files (*.py);;All files (*)");
+        const auto paths = QFileDialog::getOpenFileNames(
+            this, "Open source files", {},
+            "Source files (*.py *.go);;Python (*.py);;Go (*.go);;All files (*)");
         if (!paths.isEmpty())
             openPaths(paths);
     });
