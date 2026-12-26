@@ -311,6 +311,30 @@ put(
     "import json, sys\nfor line in sys.stdin:\n    request = json.loads(line)\n"
     "    print(json.dumps({'protocol_version': 1, 'id': request.get('id'), 'ok': True, 'result': {}}), flush=True)\n",
 )
+put(
+    "go_demo/cmd/app/main.go",
+    'package main\n\nimport "github.com/example/app/internal/auth"\n\nfunc main() {\n\tauth.Login()\n}\n',
+)
+put(
+    "go_demo/internal/auth/login.go",
+    "package auth\n\nfunc Login() {\n\tsignToken()\n}\n",
+)
+put(
+    "go_demo/internal/auth/token.go",
+    "package auth\n\nfunc signToken() {}\n",
+)
+put(
+    "go_demo/internal/auth/login_test.go",
+    'package auth_test\n\nimport "github.com/example/app/internal/auth"\n\nfunc TestLogin() {\n\tauth.Login()\n}\n',
+)
+put(
+    "go_demo/vendor/dep/dep.go",
+    "package dep\n\nfunc Vendored() {}\n",
+)
+put(
+    "go_demo/broken.go",
+    "package main\n\nfunc ok() { work() }\n\nfunc bad() {\n\tx :=\n}\n",
+)
 print(f"Fixtures written to {root}")
 ```
 
@@ -328,6 +352,7 @@ print(f"Fixtures written to {root}")
 | `unicode/`, `markup/` | Non-ASCII and awkward file names; code that looks like HTML |
 | `refresh/` | A file to edit while the desktop app is open |
 | `engines/` | Fake engines that hang, exit, print garbage or speak an old protocol |
+| `go_demo/` | Multi-file Go package (`internal/auth`), cross-package caller (`cmd/app`), external `*_test.go`, `vendor/`, and a broken function (`broken.go`) |
 
 ### 3.4 Shell helpers
 
@@ -438,6 +463,8 @@ so that old files do not hide missing ones.
 | CLI-61 | Windows, in PowerShell in the fixtures directory (`mklink` is a cmd.exe command, so call it through `cmd /c`; a junction target is relative to the current directory): `cmd /c mklink /J walk\junction demo`, run CLI-50; then `cmd /c mklink /J walk\loop walk` and run it again. Clean up with `cmd /c rmdir walk\junction walk\loop` | **Record**: is the junction skipped like a symlink, walked (duplicate `demo` charts under `junction/`), or does the loop junction recurse? See [Q-5](#8-open-questions-to-confirm) | – | |
 | CLI-62 | Linux: `chmod 000 walk/sub`, run CLI-50, then `chmod 755 walk/sub` | `walk/sub: error: cannot read directory: Permission denied`, the rest is charted, exit 1 (not as root) | | – |
 | CLI-63 | Windows: deny read on a file (cmd.exe: `icacls walk\Up.PY /deny "%USERNAME%:R"`; PowerShell: `icacls walk\Up.PY /deny "${env:USERNAME}:R"`), run CLI-50, then remove the rule (`icacls walk\Up.PY /remove:d %USERNAME%` / `… /remove:d $env:USERNAME`) | `…Up.PY: error: <OS message>`, other files charted, exit 1. **Record** the message | – | |
+| CLI-64 | `pfc go_demo -f json dot --exclude '*_test.go' -o out` | Exit 1 because `broken.go`'s `bad` is skipped with a warning; `ok`, `main`, `Login`, and `signToken` are charted; `vendor/` and `login_test.go` are skipped; `callgraph.dot` links `main → Login` and `Login → signToken` | | |
+| CLI-65 | Put `foo.py` and `foo.go` in a temp folder and run `pfc <dir> -f json -o out` | `error: output name collision: … both map to 'foo'; run them separately with different --output directories`, exit 1, nothing written | | |
 
 ### 5.6 Errors and warnings in source files
 
@@ -561,6 +588,8 @@ extension, inside folder rows, and the chart names below them.
 | APP-63 | Click `Call graph` (toolbar or tree) | One cluster per file, nodes for each function and `<module>`; title `Call graph — Flowcharts`; Calls shows `Open a function chart to see what calls it and what it calls.` | | |
 | APP-64 | Click and double-click nodes in the call graph | Status bar `<module>.<name> · Double-click to open` (`main (module)` for a module chart); double-click opens the chart | | |
 | APP-65 | `"$APP" empty-dir`, open the call graph | `No charts in this workspace`; Diagnostics shows `warning: …empty-dir: no source files found` | | |
+| APP-66 | File → Open files… filter; then open `go_demo` with `--exclude '*_test.go'` | The file dialog offers `Source files (*.py *.go)`, `Python (*.py)`, and `Go (*.go)`. `go_demo` shows `cmd/app/main.go` and `internal/auth/{login,token}.go`, skips `vendor/` and `login_test.go`, and Diagnostics reports `broken.go`'s skipped `bad` function | | |
+| APP-67 | In `go_demo`, open `token.go › signToken`, double-click `Login` in Calls, then edit and save `login.go` | Calls shows `Called by (1): Login`; activating `Login` opens `login.go › Login` with `Calls (1): signToken`; saving an edit refreshes the chart within 1–2 s | | |
 
 ### 6.7 History and window title
 
