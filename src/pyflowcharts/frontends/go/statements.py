@@ -12,6 +12,7 @@ from pyflowcharts.cfg.model import (
     Block,
     Branch,
     Break,
+    CallSite,
     Continue,
     Fallthrough,
     Loop,
@@ -19,6 +20,8 @@ from pyflowcharts.cfg.model import (
     Stmt,
     Terminal,
 )
+from pyflowcharts.frontends.go.calls import Resolver, call_roots
+from pyflowcharts.frontends.go.discovery import Found
 from pyflowcharts.frontends.go.nodes import (
     BUILTINS,
     block_nodes,
@@ -41,10 +44,18 @@ from pyflowcharts.frontends.go.source import Source, named
 from pyflowcharts.ir import ChartOptions, NodeKind, SourceLocation
 
 
-def convert_body(func: Node, src: Source, options: ChartOptions) -> Block:
+def convert_body(
+    func: Node,
+    src: Source,
+    options: ChartOptions,
+    resolver: Resolver | None = None,
+) -> Block:
     """The function or method body as model statements."""
     shadowed = initial_shadowed(func, root_of(func))
-    return _Converter(src, options).block(func.child_by_field_name("body"), shadowed)
+    scope = resolver.scope_for(func) if resolver is not None else None
+    return _Converter(src, options, resolver, scope).block(
+        func.child_by_field_name("body"), shadowed
+    )
 
 
 def signature_label(func: Node, src: Source, options: ChartOptions) -> str:
@@ -65,10 +76,23 @@ def signature_label(func: Node, src: Source, options: ChartOptions) -> str:
 
 
 class _Converter:
-    def __init__(self, src: Source, options: ChartOptions) -> None:
+    def __init__(
+        self,
+        src: Source,
+        options: ChartOptions,
+        resolver: Resolver | None = None,
+        scope: Found | None = None,
+    ) -> None:
         self.src = src
         self.options = options
+        self.resolver = resolver
+        self.scope = scope
         self._in_expr_switch = False
+
+    def _calls(self, node: Node) -> tuple[CallSite, ...]:
+        if self.resolver is None:
+            return ()
+        return self.resolver.sites(call_roots(node), self.scope)
 
     def block(self, block: Node | None, shadowed: frozenset[str]) -> Block:
         return self.stmts(block_nodes(block), shadowed)
@@ -102,16 +126,31 @@ class _Converter:
 
     def _simple_stmt(self, node: Node, shadowed: frozenset[str]) -> list[Stmt]:
         loc = self.src.location(node)
+        calls = self._calls(node)
         match node.type:
             case "empty_statement":
                 return []
             case "short_var_declaration" | "assignment_statement":
                 hidden = not contains_call(node.child_by_field_name("right"))
-                return [Step(self.src.source_text(node), loc, hidden=hidden)]
+                return [Step(self.src.source_text(node), loc, hidden=hidden, calls=calls)]
             case "inc_statement" | "dec_statement":
-                return [Step(self.src.source_text(node), loc, hidden=not contains_call(node))]
+                return [
+                    Step(
+                        self.src.source_text(node),
+                        loc,
+                        hidden=not contains_call(node),
+                        calls=calls,
+                    )
+                ]
             case "var_declaration" | "const_declaration":
-                return [Step(self.src.source_text(node), loc, hidden=not decl_has_call(node))]
+                return [
+                    Step(
+                        self.src.source_text(node),
+                        loc,
+                        hidden=not decl_has_call(node),
+                        calls=calls,
+                    )
+                ]
             case "expression_statement":
                 return [self._expression(node, loc, shadowed)]
             case (
@@ -122,7 +161,7 @@ class _Converter:
             ):
                 return [self._jump(node, loc)]
             case _:
-                return [Step(self.src.source_text(node), loc)]
+                return [Step(self.src.source_text(node), loc, calls=calls)]
 
     def _jump(self, node: Node, loc: SourceLocation) -> Stmt:
         match node.type:
@@ -167,17 +206,21 @@ class _Converter:
         return list(inner)
 
     def _return(self, node: Node, loc: SourceLocation) -> Terminal:
+        calls = self._calls(node)
         values = named(node)
         if not values or not self.options.show_returns:
-            return Terminal(NodeKind.RETURN, "return", loc)
-        return Terminal(NodeKind.RETURN, f"return {self.src.source_text(values[0])}", loc)
+            return Terminal(NodeKind.RETURN, "return", loc, calls=calls)
+        return Terminal(
+            NodeKind.RETURN, f"return {self.src.source_text(values[0])}", loc, calls=calls
+        )
 
     def _expression(self, node: Node, loc: SourceLocation, shadowed: frozenset[str]) -> Stmt:
+        calls = self._calls(node)
         children = named(node)
         is_panic = "panic" not in shadowed and len(children) == 1 and is_panic_call(children[0])
         if is_panic:
-            return Terminal(NodeKind.RAISE, self.src.source_text(node), loc)
-        return Step(self.src.source_text(node), loc)
+            return Terminal(NodeKind.RAISE, self.src.source_text(node), loc, calls=calls)
+        return Step(self.src.source_text(node), loc, calls=calls)
 
     def _with_init(self, node: Node, shadowed: frozenset[str]) -> tuple[list[Stmt], frozenset[str]]:
         scope = set(shadowed)
@@ -200,7 +243,8 @@ class _Converter:
             )
             arms.append(Arm("False", alt_body))
         cond = self._text(node, "condition")
-        out.append(Branch(f"if {cond}", self.src.location(node), tuple(arms), default))
+        calls = self._calls(node)
+        out.append(Branch(f"if {cond}", self.src.location(node), tuple(arms), default, calls=calls))
         return out
 
     def _for(self, node: Node, shadowed: frozenset[str], label: str | None = None) -> Loop:
@@ -213,7 +257,7 @@ class _Converter:
             text = f"for {self.src.source_text(clause)}"
             inner_shadowed = shadowed | (decl_names(clause) & BUILTINS)
             body = self.block(body_node, inner_shadowed)
-            return Loop(text, loc, "next", "done", body, (), name=label)
+            return Loop(text, loc, "next", "done", body, (), calls=self._calls(node), name=label)
         return self._cond_for(node, clause, shadowed, label)
 
     def _cond_for(
@@ -236,7 +280,7 @@ class _Converter:
         always_true = "true" not in inner_shadowed and is_always_true(cond)
         exit_label = None if cond is None or always_true else "False"
         body = self.block(body_node, inner_shadowed)
-        return Loop(text, loc, "True", exit_label, body, (), name=label)
+        return Loop(text, loc, "True", exit_label, body, (), calls=self._calls(node), name=label)
 
     def _case_body(self, case: Node, shadowed: frozenset[str], allow_fallthrough: bool) -> Block:
         saved = self._in_expr_switch
@@ -266,7 +310,10 @@ class _Converter:
                 arms.append(Arm("default", self._case_body(child, inner_shadowed, True)))
         default = None if has_default else "default"
         loc = self.src.location(node)
-        out.append(Branch(header, loc, tuple(arms), default, breakable=True, name=label))
+        calls = self._calls(node)
+        out.append(
+            Branch(header, loc, tuple(arms), default, calls=calls, breakable=True, name=label)
+        )
         return out
 
     def _type_switch(
@@ -288,7 +335,10 @@ class _Converter:
         arms, has_default = self._type_arms(node, inner_shadowed)
         default = None if has_default else "default"
         loc = self.src.location(node)
-        out.append(Branch(header, loc, tuple(arms), default, breakable=True, name=label))
+        calls = self._calls(node)
+        out.append(
+            Branch(header, loc, tuple(arms), default, calls=calls, breakable=True, name=label)
+        )
         return out
 
     def _type_arms(self, node: Node, shadowed: frozenset[str]) -> tuple[list[Arm], bool]:
@@ -325,7 +375,13 @@ class _Converter:
             elif child.type == "default_case":
                 arms.append(Arm("default", self._case_body(child, shadowed, False)))
         return Branch(
-            "select", self.src.location(node), tuple(arms), None, breakable=True, name=label
+            "select",
+            self.src.location(node),
+            tuple(arms),
+            None,
+            calls=self._calls(node),
+            breakable=True,
+            name=label,
         )
 
     def _text(self, node: Node, field: str) -> str:

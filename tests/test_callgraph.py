@@ -7,6 +7,7 @@ import pytest
 
 from pyflowcharts.backends.callgraph import render_callgraph, to_callgraph_dot, to_callgraph_mermaid
 from pyflowcharts.calls import link
+from pyflowcharts.frontends.go import GoFrontend
 from pyflowcharts.frontends.python import PythonFrontend
 from pyflowcharts.ir import ChartOptions
 
@@ -94,3 +95,38 @@ def test_deterministic():
 @needs_dot
 def test_svg_renders():
     assert b"<svg" in render_callgraph(run(APP, LIB), "svg")
+
+
+def test_go_multi_file_and_cross_package_callgraph():
+    def go(src: str, key: str):
+        return (
+            GoFrontend()
+            .parse(src.encode(), f"{key}.go", ChartOptions(), PurePosixPath(key))
+            .document
+        )
+
+    docs = link(
+        [
+            go(
+                'package main\nimport "github.com/org/repo/internal/auth"\n'
+                "func main() { auth.Login() }\n",
+                "cmd/app/main",
+            ),
+            go("package auth\nfunc Login() { signToken() }\n", "internal/auth/login"),
+            go("package auth\nfunc signToken() {}\n", "internal/auth/token"),
+        ]
+    )
+    dot = to_callgraph_dot(docs)
+    mmd = to_callgraph_mermaid(docs)
+    assert "subgraph cluster_0" in dot
+    assert "subgraph cluster_1" in dot
+    assert "subgraph cluster_2" in dot
+    assert '"0#main" -> "1#Login"' in dot
+    assert '"1#Login" -> "2#signToken"' in dot
+    assert 'subgraph s0 ["cmd/app"]' in mmd
+    assert 'subgraph s1 ["internal/auth"]' in mmd
+    assert 'subgraph s2 ["internal/auth"]' in mmd
+    assert "n0 --> n1" in mmd
+    assert "n1 --> n2" in mmd
+    assert dot == to_callgraph_dot(copy.deepcopy(docs))
+    assert mmd == to_callgraph_mermaid(copy.deepcopy(docs))

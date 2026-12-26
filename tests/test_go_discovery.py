@@ -18,16 +18,18 @@ def test_functions_methods_and_source_order():
         func (s Srv) Val() {}
         func (s *Srv) Ptr() {}
         func (*Srv) Unnamed() {}
+        func (_ *Srv) Blank() {}
         func (s (*Srv)) Paren() {}
         func after() {}
     """)
-    assert [(f.qualname, f.name, f.receiver_type) for f in fs] == [
-        ("top", "top", None),
-        ("Srv.Val", "Val", "Srv"),
-        ("Srv.Ptr", "Ptr", "Srv"),
-        ("Srv.Unnamed", "Unnamed", "Srv"),
-        ("Srv.Paren", "Paren", "Srv"),
-        ("after", "after", None),
+    assert [(f.qualname, f.name, f.receiver_type, f.receiver_name) for f in fs] == [
+        ("top", "top", None, None),
+        ("Srv.Val", "Val", "Srv", "s"),
+        ("Srv.Ptr", "Ptr", "Srv", "s"),
+        ("Srv.Unnamed", "Unnamed", "Srv", None),
+        ("Srv.Blank", "Blank", "Srv", None),
+        ("Srv.Paren", "Paren", "Srv", "s"),
+        ("after", "after", None, None),
     ]
 
 

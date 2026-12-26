@@ -42,11 +42,21 @@ def _statement_list(parent: Node) -> list[Node]:
     return named(stmt_list) if stmt_list is not None else []
 
 
+def is_call_node(node: Node) -> bool:
+    """Whether ``node`` is a call (including 1-arg generic calls parsed as type conversions)."""
+    if node.type == "call_expression":
+        return True
+    if node.type != "type_conversion_expression":
+        return False
+    target_type = node.child_by_field_name("type")
+    return target_type is not None and target_type.type == "generic_type"
+
+
 def contains_call(node: Node | None) -> bool:
-    """Whether ``node`` contains a ``call_expression`` without entering ``func_literal``."""
+    """Whether ``node`` contains a call without entering ``func_literal``."""
     if node is None or node.type == "func_literal":
         return False
-    if node.type == "call_expression":
+    if is_call_node(node):
         return True
     return any(contains_call(child) for child in node.children)
 
@@ -125,7 +135,7 @@ def _spec_names(node: Node) -> set[str]:
     return names
 
 
-def _param_list_names(node: Node | None) -> set[str]:
+def param_list_names(node: Node | None) -> set[str]:
     if node is None:
         return set()
     names: set[str] = set()
@@ -139,5 +149,5 @@ def initial_shadowed(func: Node, root: Node) -> frozenset[str]:
     for child in named(root):
         names.update(decl_names(child))
     for field in ("receiver", "type_parameters", "parameters", "result"):
-        names.update(_param_list_names(func.child_by_field_name(field)))
+        names.update(param_list_names(func.child_by_field_name(field)))
     return frozenset(names & BUILTINS)
