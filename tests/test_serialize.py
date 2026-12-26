@@ -4,7 +4,7 @@ import json
 import pytest
 from conftest import present
 
-from pyflowcharts.ir import (
+from flowcharts.ir import (
     MODULE_QUALNAME,
     Call,
     CallRef,
@@ -18,7 +18,7 @@ from pyflowcharts.ir import (
     ParamKind,
     SourceLocation,
 )
-from pyflowcharts.serialize import UnsupportedSchemaVersionError, from_json, to_json
+from flowcharts.serialize import UnsupportedSchemaVersionError, from_json, to_json
 
 
 @pytest.fixture

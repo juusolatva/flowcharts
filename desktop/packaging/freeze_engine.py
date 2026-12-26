@@ -1,4 +1,4 @@
-"""Freeze the desktop engine (``python -m pyflowcharts.desktop``) into a portable directory.
+"""Freeze the desktop engine (``python -m flowcharts.desktop``) into a portable directory.
 
 Run from anywhere in the checkout:
 
@@ -53,7 +53,7 @@ def pyinstaller_arguments(dist: Path, work: Path) -> list[str]:
         "--specpath",
         str(work),
         *(argument for module in EXCLUDED for argument in ("--exclude-module", module)),
-        str(ROOT / "src" / "pyflowcharts" / "desktop" / "__main__.py"),
+        str(ROOT / "src" / "flowcharts" / "desktop" / "__main__.py"),
     ]
 
 

@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from pyflowcharts.desktop.workspace import (
+from flowcharts.desktop.workspace import (
     FunctionSpan,
     Skipped,
     Workspace,
     snapshot_json,
 )
-from pyflowcharts.ir import ChartOptions
+from flowcharts.ir import ChartOptions
 
 unix_non_root = pytest.mark.skipif(
     sys.platform == "win32" or os.geteuid() == 0,

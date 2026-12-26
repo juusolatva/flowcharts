@@ -465,13 +465,13 @@ private slots:
             QSKIP("uv or a packaged engine is needed for the real worker integration test");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        // A checkout that ships its own `pyflowcharts` package, as an untrusted one could.
+        // A checkout that ships its own `flowcharts` package, as an untrusted one could.
         const auto marker = directory.filePath("imported");
-        QVERIFY(QDir(directory.path()).mkpath("pyflowcharts/desktop"));
-        writeSource(directory.filePath("pyflowcharts/__init__.py"),
+        QVERIFY(QDir(directory.path()).mkpath("flowcharts/desktop"));
+        writeSource(directory.filePath("flowcharts/__init__.py"),
                     "open(r'" + marker.toUtf8() + "', 'w').close()\n");
-        writeSource(directory.filePath("pyflowcharts/desktop/__init__.py"), "");
-        writeSource(directory.filePath("pyflowcharts/desktop/__main__.py"), "");
+        writeSource(directory.filePath("flowcharts/desktop/__init__.py"), "");
+        writeSource(directory.filePath("flowcharts/desktop/__main__.py"), "");
         writeSource(directory.filePath("source.py"), "def inside():\n    pass\n");
         CurrentDirectory restore;
         QVERIFY(QDir::setCurrent(directory.path()));

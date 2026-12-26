@@ -1,7 +1,7 @@
 # Manual testing guide
 
 This guide is a basis for testing `flowcharts` by hand on **Linux** and **Windows**: the
-`pyflowcharts` command line, the Qt desktop app and the portable release packages. It
+`flowcharts` command line, the Qt desktop app and the portable release packages. It
 complements the automated suites (pytest, CTest, CI) and concentrates on what they cannot see:
 real desktops, real file systems, shells, keyboards, displays and clean machines.
 
@@ -17,7 +17,7 @@ one is right.
 2. [Environments and what CI already covers](#2-environments-and-what-ci-already-covers)
 3. [Setup](#3-setup)
 4. [Automated suites as a first check](#4-automated-suites-as-a-first-check)
-5. [Command line (`pyflowcharts`)](#5-command-line-pyflowcharts)
+5. [Command line (`flowcharts`)](#5-command-line-flowcharts)
 6. [Desktop app](#6-desktop-app)
 7. [Release packages](#7-release-packages)
 8. [Open questions to confirm](#8-open-questions-to-confirm)
@@ -358,7 +358,7 @@ print(f"Fixtures written to {root}")
 
 ```bash
 export FLOWCHARTS=~/src/flowcharts            # your checkout
-pfc() { uv run --project "$FLOWCHARTS" pyflowcharts "$@"; }
+pfc() { uv run --project "$FLOWCHARTS" flowcharts "$@"; }
 PY=$(uv run --project "$FLOWCHARTS" python -c 'import sys; print(sys.executable)')
 APP="$FLOWCHARTS/build/desktop/flowcharts-desktop"   # or <package>/bin/flowcharts-desktop
 cd manual-fixtures
@@ -368,7 +368,7 @@ cd manual-fixtures
 ```powershell
 $env:FLOWCHARTS = 'C:\src\flowcharts'
 $UV = (Get-Command uv).Source                # full path: keeps pfc working when PATH is cut down
-function pfc { & $UV run --project $env:FLOWCHARTS pyflowcharts @args }
+function pfc { & $UV run --project $env:FLOWCHARTS flowcharts @args }
 # Hide Graphviz for this session, wherever dot.exe comes from (installer, winget, Chocolatey shim):
 function Hide-Dot {
     while ($dot = Get-Command dot -ErrorAction SilentlyContinue) {
@@ -395,16 +395,16 @@ so that old files do not hide missing ones.
 | AUT-03 | `ctest --test-dir build/desktop --output-on-failure` (Windows: add `-C Release`) | All 14 suites pass (`desktop-commandline` … `desktop-integration`) | | |
 | AUT-04 | Windows only: AUT-01 on Python 3.12 and 3.14 (`uv run --python 3.12 pytest`) | All pass. CI never runs the full suite on Windows, so failures here are new information | – | |
 
-## 5. Command line (`pyflowcharts`)
+## 5. Command line (`flowcharts`)
 
 ### 5.1 Basics
 
 | ID | Steps | Expected | L | W |
 |---|---|---|---|---|
-| CLI-01 ★ | `pfc --version` | `pyflowcharts 0.1.0`, exit 0 | | |
+| CLI-01 ★ | `pfc --version` | `flowcharts 0.1.0`, exit 0 | | |
 | CLI-02 | `pfc --help` | Usage listing `PATH`, `-o/--output`, `-f/--format`, `--no-call-graph`, `--function`, `--variables`, `--no-parameters`, `--no-returns`, `--no-module`, `--exclude`, `--max-label`, `--version`, and the note to put input paths before options that take several values | | |
 | CLI-03 ★ | `pfc demo` | Exit 0, nothing printed. `flowcharts/` holds `callgraph.svg`, `demo.json`, `demo.svg` (the module chart), `helper.json`, `demo/<function>.svg` and `helper/util.svg` | | |
-| CLI-04 | `pfc` (no paths) | Usage text and `pyflowcharts: error: the following arguments are required: PATH`, exit 2 | | |
+| CLI-04 | `pfc` (no paths) | Usage text and `flowcharts: error: the following arguments are required: PATH`, exit 2 | | |
 | CLI-05 | `pfc explore` | `explore: error: unsupported file type (no extension)`, exit 1: the old `explore` command is gone and the word is taken as a path (run it where nothing is named `explore`) | | |
 
 ### 5.2 Formats and output layout
@@ -522,7 +522,7 @@ extension, inside folder rows, and the chart names below them.
 | APP-08 | `"$APP" --exclude 'tests/' --exclude '*_pb2.py' walk` | The tree has the folders `skip` and `sub` (each with `x.py`) and the file `Up.PY`, but no `tests` folder and no `gen_pb2.py` | | |
 | APP-09 | `"$APP" --exclude 'tests/' '*_pb2.py' walk` | The desktop option takes **one** value: `*_pb2.py` is opened as a path and reported as `…: error: no such file` in Diagnostics (unlike the CLI) | | |
 | APP-10 | From another directory: `cd /tmp` (`cd $env:TEMP`) and start the app with a relative path to the fixtures | Relative paths resolve against the directory you started from | | |
-| APP-11 | Development build only: create `pyflowcharts.py` containing `raise SystemExit(7)` in an empty directory, `cd` there and start the app | The app works normally: nothing in the launch directory is imported. Windows: also put a dummy `uv.exe` there; it must not run | | |
+| APP-11 | Development build only: create `flowcharts.py` containing `raise SystemExit(7)` in an empty directory, `cd` there and start the app | The app works normally: nothing in the launch directory is imported. Windows: also put a dummy `uv.exe` there; it must not run | | |
 
 ### 6.2 Window, menus, toolbar and shortcuts
 
@@ -536,7 +536,7 @@ extension, inside folder rows, and the chart names below them.
 | APP-25 | File → Open files…, filter *All files*, choose `walk/notes.txt` | Diagnostics: `…notes.txt: error: unsupported file type '.txt'`; the tree shows the file with a warning icon | | |
 | APP-26 | File → Open folder… → `calls` | Dialog `Open source folder`; the folder is walked like the CLI does | | |
 | APP-27 | Close the docks with their × buttons; bring them back from View; drag a dock to float it, to another side, and onto another dock to tab them | All work; the chart stays usable. The layout is **not** remembered after a restart (documented) | | |
-| APP-28 | File → Quit (Linux Ctrl+Q; Windows menu or Alt+F4), then check processes (`pgrep -af pyflowcharts.desktop; pgrep -af flowcharts-engine`, Task Manager) | The window closes and no engine, `uv` or `python` process is left behind | | |
+| APP-28 | File → Quit (Linux Ctrl+Q; Windows menu or Alt+F4), then check processes (`pgrep -af flowcharts.desktop; pgrep -af flowcharts-engine`, Task Manager) | The window closes and no engine, `uv` or `python` process is left behind | | |
 
 ### 6.3 Workspace tree and search
 
@@ -650,7 +650,7 @@ Fake engines are in `fixtures/engines/`. Start them with
 | APP-113 | `garbage.py` | `Invalid JSON response from engine: …`; engine disconnected | | |
 | APP-114 | `old_protocol.py` | `Incompatible engine protocol; this GUI requires protocol version 2` | | |
 | APP-115 | `hang.py` | **Record.** The status goes to `Working…` and the graph area stays at `Analysing source files…`; nothing times out, by design (`docs/desktop-protocol.md`: `open` and `refresh` have no client deadline). File → Restart analysis engine and Quit must still work | | |
-| APP-116 | With the real engine running, kill it (Linux `pkill -f pyflowcharts.desktop`, package `pkill -f flowcharts-engine`; Windows: Task Manager → end `python.exe` or `flowcharts-engine.exe`) | Within a second: `Engine disconnected`; Diagnostics `The analysis engine exited (code N).` or `The analysis engine crashed.` with its last error output. Charts already drawn stay visible | | |
+| APP-116 | With the real engine running, kill it (Linux `pkill -f flowcharts.desktop`, package `pkill -f flowcharts-engine`; Windows: Task Manager → end `python.exe` or `flowcharts-engine.exe`) | Within a second: `Engine disconnected`; Diagnostics `The analysis engine exited (code N).` or `The analysis engine crashed.` with its last error output. Charts already drawn stay visible | | |
 | APP-117 | After APP-116: File → Restart analysis engine | The workspace is cleared, the engine starts again, the same paths are reopened (showing the call graph, as after Reload) and the status returns to `Ready` | | |
 | APP-118 | Click quickly through many charts in the tree | Only the last one is drawn; no stale charts flash, no errors | | |
 

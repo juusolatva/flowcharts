@@ -22,7 +22,7 @@ private slots:
         // -P keeps the launch directory out of the module search.
         QCOMPARE(options.arguments,
                  QStringList({"run", "--project", QDir::toNativeSeparators("/project root"),
-                              "--no-sync", "python", "-P", "-u", "-m", "pyflowcharts.desktop"}));
+                              "--no-sync", "python", "-P", "-u", "-m", "flowcharts.desktop"}));
         QCOMPARE(options.workingDirectory, QString("/project root"));
         QCOMPARE(options.paths, QStringList({"one file.py", QString::fromUtf8("café.py")}));
     }

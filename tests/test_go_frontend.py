@@ -3,12 +3,12 @@ import textwrap
 import pytest
 from conftest import assert_graph_integrity
 
-from pyflowcharts.backends import dot, mermaid
-from pyflowcharts.cfg import builder
-from pyflowcharts.frontends.base import ParseResult, SourceError
-from pyflowcharts.frontends.go import GoFrontend
-from pyflowcharts.ir import ChartOptions
-from pyflowcharts.serialize import from_json, to_json
+from flowcharts.backends import dot, mermaid
+from flowcharts.cfg import builder
+from flowcharts.frontends.base import ParseResult, SourceError
+from flowcharts.frontends.go import GoFrontend
+from flowcharts.ir import ChartOptions
+from flowcharts.serialize import from_json, to_json
 
 
 def parse(text: str, **opts) -> ParseResult:

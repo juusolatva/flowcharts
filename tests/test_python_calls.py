@@ -4,9 +4,9 @@ from pathlib import PurePosixPath
 import pytest
 from conftest import present
 
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.frontends.python.calls import ModuleInfo, module_info
-from pyflowcharts.ir import ChartOptions
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.frontends.python.calls import ModuleInfo, module_info
+from flowcharts.ir import ChartOptions
 
 
 @pytest.mark.parametrize(

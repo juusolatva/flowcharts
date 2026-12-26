@@ -4,11 +4,11 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from pyflowcharts.backends.dot_runner import DotFailed, DotNotFound
-from pyflowcharts.calls import link
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import ChartOptions
-from pyflowcharts.output import Writer, graphviz_missing
+from flowcharts.backends.dot_runner import DotFailed, DotNotFound
+from flowcharts.calls import link
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import ChartOptions
+from flowcharts.output import Writer, graphviz_missing
 
 
 def parse(text: str):
@@ -56,7 +56,7 @@ def test_missing_graphviz_reported_once_for_module_and_functions(tmp_path, monke
     def boom(*args, **kwargs):
         raise DotNotFound
 
-    monkeypatch.setattr("pyflowcharts.output.render", boom)
+    monkeypatch.setattr("flowcharts.output.render", boom)
     w = Writer(tmp_path, ["svg"])
     w.write(parse("def f(): pass\nmain()\n"), PurePosixPath("m"))
     assert w.graphviz_missing
@@ -184,7 +184,7 @@ def test_failed_write_leaves_neither_partial_nor_temporary_file(tmp_path, monkey
     def fail(*args):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr("pyflowcharts.output.os.replace", fail)
+    monkeypatch.setattr("flowcharts.output.os.replace", fail)
     w = Writer(tmp_path, ["json"])
     w.write(parse("def f(): pass\n"), PurePosixPath("m"))
     assert w.write_failed
@@ -250,8 +250,8 @@ def test_failed_cleanup_does_not_hide_the_write_error(tmp_path, monkeypatch, cap
     def fail_unlink(self, missing_ok=False):
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr("pyflowcharts.output.os.replace", fail_replace)
-    monkeypatch.setattr("pyflowcharts.output.Path.unlink", fail_unlink)
+    monkeypatch.setattr("flowcharts.output.os.replace", fail_replace)
+    monkeypatch.setattr("flowcharts.output.Path.unlink", fail_unlink)
     w = Writer(tmp_path, ["json"])
     w.write(parse("def f(): pass\n"), PurePosixPath("m"))
     assert w.write_failed
@@ -264,7 +264,7 @@ def test_failed_picture_is_reported_and_the_rest_written(tmp_path, monkeypatch, 
             raise DotFailed("rendering took longer than 300 s")
         return b"<svg/>"
 
-    monkeypatch.setattr("pyflowcharts.output.render", render)
+    monkeypatch.setattr("flowcharts.output.render", render)
     w = Writer(tmp_path, ["json", "svg"])
     w.write(parse("def f(): pass\ndef g(): pass\n"), PurePosixPath("m"))
     assert w.write_failed
@@ -281,7 +281,7 @@ def test_failed_call_graph_is_reported(tmp_path, monkeypatch, capsys):
     def render_callgraph(documents, fmt, warn=None):
         raise DotFailed("Error: trouble")
 
-    monkeypatch.setattr("pyflowcharts.output.render_callgraph", render_callgraph)
+    monkeypatch.setattr("flowcharts.output.render_callgraph", render_callgraph)
     w = Writer(tmp_path, ["svg", "dot"])
     w.write_callgraph(link([parse_as("def f():\n    f()\n", "a")]))
     assert w.write_failed
@@ -295,7 +295,7 @@ def test_graphviz_warnings_name_the_picture(tmp_path, monkeypatch, capsys):
         warn("Warning: scaling by 0.5")
         return b"PNG"
 
-    monkeypatch.setattr("pyflowcharts.output.render", render)
+    monkeypatch.setattr("flowcharts.output.render", render)
     w = Writer(tmp_path, ["png"])
     w.write(parse("def f(): pass\n"), PurePosixPath("m"))
     assert not w.write_failed
@@ -314,7 +314,7 @@ def test_text_outputs_use_lf_line_endings_on_every_platform(tmp_path, monkeypatc
             kwargs.setdefault("newline", "\r\n")
         return real_fdopen(fd, mode, *args, **kwargs)
 
-    monkeypatch.setattr("pyflowcharts.output.os.fdopen", windows_fdopen)
+    monkeypatch.setattr("flowcharts.output.os.fdopen", windows_fdopen)
     Writer(tmp_path, ["json", "dot", "mermaid"]).write(
         parse("def f(): pass\nmain()\n"), PurePosixPath("t")
     )

@@ -13,7 +13,7 @@ void configureCommandLine(QCommandLineParser &parser) {
     parser.addPositionalArgument("paths", "Source files or directories to open", "[paths…]");
     parser.addOption({"engine", "Engine executable speaking desktop protocol v2", "program"});
     parser.addOption({"engine-argument", "Engine argument (repeatable)", "argument"});
-    // The chart options of the `pyflowcharts` CLI; the View menu changes them later.
+    // The chart options of the `flowcharts` CLI; the View menu changes them later.
     parser.addOption({"variables", "Show plain variable assignments"});
     parser.addOption({"no-parameters", "Hide parameters in the start node"});
     parser.addOption({"no-returns", "Hide returned values in return nodes"});
@@ -66,7 +66,7 @@ void developmentEngine(const QString &projectDirectory, LaunchOptions &options) 
     options.program = QStandardPaths::findExecutable("uv");
     options.arguments = {"run", "--project", QDir::toNativeSeparators(projectDirectory),
                          "--no-sync"};
-    options.arguments << "python" << "-P" << "-u" << "-m" << "pyflowcharts.desktop";
+    options.arguments << "python" << "-P" << "-u" << "-m" << "flowcharts.desktop";
     options.workingDirectory = projectDirectory;
 }
 

@@ -4,8 +4,8 @@ import textwrap
 import pytest
 from conftest import assert_graph_integrity, flow, present
 
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import ChartOptions
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import ChartOptions
 
 
 def parse(text, **opts):

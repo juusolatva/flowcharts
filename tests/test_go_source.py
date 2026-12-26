@@ -1,8 +1,8 @@
 import pytest
 from conftest import present
 
-from pyflowcharts.frontends.base import SourceError
-from pyflowcharts.frontends.go.source import Source, named
+from flowcharts.frontends.base import SourceError
+from flowcharts.frontends.go.source import Source, named
 
 
 def src(text: str | bytes) -> Source:

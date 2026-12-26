@@ -1,8 +1,8 @@
 from pathlib import Path, PurePosixPath
 
-from pyflowcharts.inputs import Input
-from pyflowcharts.ir import ChartOptions
-from pyflowcharts.pipeline import parse_all
+from flowcharts.inputs import Input
+from flowcharts.ir import ChartOptions
+from flowcharts.pipeline import parse_all
 
 
 def item(path: Path, key: str) -> Input:

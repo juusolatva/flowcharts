@@ -1,5 +1,5 @@
-from pyflowcharts.ir import ChartOptions, NodeKind
-from pyflowcharts.labels import shorten
+from flowcharts.ir import ChartOptions, NodeKind
+from flowcharts.labels import shorten
 
 
 def test_shorten_collapses_whitespace():

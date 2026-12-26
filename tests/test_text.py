@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from pyflowcharts.text import display, escape_surrogates
+from flowcharts.text import display, escape_surrogates
 
 
 @pytest.mark.parametrize(

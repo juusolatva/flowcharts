@@ -4,7 +4,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 from conftest import present
 
-from pyflowcharts.inputs import (
+from flowcharts.inputs import (
     DUPLICATE_HINT,
     Input,
     collision_error,

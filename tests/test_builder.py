@@ -1,8 +1,8 @@
 import pytest
 from conftest import flow
 
-from pyflowcharts.cfg.builder import MAX_NODES, ChartTooLarge, StrayLoopTransfer, build_chart
-from pyflowcharts.cfg.model import (
+from flowcharts.cfg.builder import MAX_NODES, ChartTooLarge, StrayLoopTransfer, build_chart
+from flowcharts.cfg.model import (
     Arm,
     Block,
     Branch,
@@ -15,7 +15,7 @@ from pyflowcharts.cfg.model import (
     Terminal,
     Try,
 )
-from pyflowcharts.ir import Call, CallRef, ChartOptions, FunctionChart, NodeKind, SourceLocation
+from flowcharts.ir import Call, CallRef, ChartOptions, FunctionChart, NodeKind, SourceLocation
 
 LOC = SourceLocation(1, 0, 1, 10)
 

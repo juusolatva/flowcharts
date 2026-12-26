@@ -4,7 +4,7 @@ Instructions for AI coding agents (and humans) working in this repository.
 
 ## Project
 
-`flowcharts` is a CLI (`pyflowcharts`) that turns each function in Python or Go source files or directories into a control-flow flowchart, plus a module-level chart for Python files whose top level does work, and draws one call graph per run. It outputs JSON, DOT, SVG, PNG and Mermaid, and a Qt desktop app (`desktop/`) shows the same charts and updates as files change. The JSON is the stable, machine-readable format.
+`flowcharts` is a CLI that turns each function in Python or Go source files or directories into a control-flow flowchart, plus a module-level chart for Python files whose top level does work, and draws one call graph per run. It outputs JSON, DOT, SVG, PNG and Mermaid, and a Qt desktop app (`desktop/`) shows the same charts and updates as files change. The JSON is the stable, machine-readable format.
 
 When behaviour is unclear, the README and the tests describe the intended behaviour. If the code and the documentation disagree, raise it rather than silently picking one.
 
@@ -19,7 +19,7 @@ uv run pytest tests/test_cli.py -v       # run one test file
 uv run ruff check                        # lint
 uv run ruff format                       # format
 uv run pyright                           # type check (src and tests)
-uv run pyflowcharts PATH -o OUTDIR       # run the CLI (files or directories)
+uv run flowcharts PATH -o OUTDIR       # run the CLI (files or directories)
 cmake -S desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release  # Qt 6 desktop preview
 cmake --build build/desktop --parallel
 ctest --test-dir build/desktop --output-on-failure           # native GUI tests
@@ -40,24 +40,24 @@ source file ──► Frontend (per language) ──► cfg (shared engine) ─�
 
 Between parsing and the backends, `calls.py` links the calls of every document in the run.
 
-- `src/pyflowcharts/ir.py`: language-neutral dataclasses (`Document`, `Chart`, `FunctionChart`, `Node`, `Edge`, `Call`, `CallRef`, …). This is the contract between frontends and backends.
-- `src/pyflowcharts/cfg/`: the language-neutral statement model (`Step`, `Branch`, `Loop`, `Try`, …) and the chart builder (frontier walk, node IDs, reveal rule, `finally` copies). Frontends produce the model; the builder produces nodes and edges.
-- `src/pyflowcharts/frontends/`: the `Frontend` protocol (`parse(source, path, options, key=None) -> ParseResult`, a document plus warnings and `source_text`, the decoded text the frontend charted, so nothing else decodes bytes; `key` is the output key the module name comes from) and an extension-based registry. `python/` parses with `tree-sitter-python`, validates each function with `ast.parse`, and converts statements into the model. Functions with syntax errors are skipped with a warning. `python/module.py` decides whether a file's top level does work and builds its module chart. `python/calls.py` finds each statement's calls and their candidate targets (scopes and imports), with the import tables in `python/imports.py`. `python/statements.py` converts statements, using node queries from `python/nodes.py` and the match-pattern check in `python/patterns.py`. `go/` parses `.go` files with `tree-sitter-go`: `source.py` handles UTF-8/BOM decoding, label text and locations; `discovery.py` finds functions, methods, receivers, generics, parameters, returns and package names; `validate.py` reports tree-sitter `ERROR`/`MISSING` diagnostics; `nodes.py` holds AST queries and shadowed built-in tracking; `statements.py` converts Go statements (`if`, `for`, `range`, `switch`, type `switch`, `select`, labels, `fallthrough`, `defer`, `go`, `panic`, `goto`); `imports.py` parses Go imports and builds suffix candidates; `calls.py` derives package module names and resolves calls; `frontend.py` ties them together.
-- `src/pyflowcharts/calls.py`: the language-neutral linker; sets each call's `target` against unique `(module_name, qualname)` pairs across all documents of the run (so multi-file packages link cleanly while duplicate pairs fail safe).
-- `src/pyflowcharts/backends/`: renderers that depend only on the IR. `callgraph.py` draws the run's call graph. `dot_runner.py` runs Graphviz `dot` with a time limit, for the CLI's pictures and the desktop layout.
-- `src/pyflowcharts/inputs.py`: expands path arguments (directory walk skipping `__pycache__` and `vendor`, `--exclude`), deduplicates them, assigns each file its output key and checks for output collisions.
-- `src/pyflowcharts/output.py`: writes each document under its output key in the selected formats, and the call graph as `OUTDIR/callgraph.<ext>`.
-- `src/pyflowcharts/pipeline.py`: `parse_all` parses and links the inputs of a run; shared by the CLI and the desktop worker. It prints nothing.
-- `src/pyflowcharts/cli_options.py`: the chart options, their validators and the exit codes; the desktop worker reuses its `--exclude` check.
-- `src/pyflowcharts/cli.py`: argument parsing, `--function` selection, warnings and exit codes.
+- `src/flowcharts/ir.py`: language-neutral dataclasses (`Document`, `Chart`, `FunctionChart`, `Node`, `Edge`, `Call`, `CallRef`, …). This is the contract between frontends and backends.
+- `src/flowcharts/cfg/`: the language-neutral statement model (`Step`, `Branch`, `Loop`, `Try`, …) and the chart builder (frontier walk, node IDs, reveal rule, `finally` copies). Frontends produce the model; the builder produces nodes and edges.
+- `src/flowcharts/frontends/`: the `Frontend` protocol (`parse(source, path, options, key=None) -> ParseResult`, a document plus warnings and `source_text`, the decoded text the frontend charted, so nothing else decodes bytes; `key` is the output key the module name comes from) and an extension-based registry. `python/` parses with `tree-sitter-python`, validates each function with `ast.parse`, and converts statements into the model. Functions with syntax errors are skipped with a warning. `python/module.py` decides whether a file's top level does work and builds its module chart. `python/calls.py` finds each statement's calls and their candidate targets (scopes and imports), with the import tables in `python/imports.py`. `python/statements.py` converts statements, using node queries from `python/nodes.py` and the match-pattern check in `python/patterns.py`. `go/` parses `.go` files with `tree-sitter-go`: `source.py` handles UTF-8/BOM decoding, label text and locations; `discovery.py` finds functions, methods, receivers, generics, parameters, returns and package names; `validate.py` reports tree-sitter `ERROR`/`MISSING` diagnostics; `nodes.py` holds AST queries and shadowed built-in tracking; `statements.py` converts Go statements (`if`, `for`, `range`, `switch`, type `switch`, `select`, labels, `fallthrough`, `defer`, `go`, `panic`, `goto`); `imports.py` parses Go imports and builds suffix candidates; `calls.py` derives package module names and resolves calls; `frontend.py` ties them together.
+- `src/flowcharts/calls.py`: the language-neutral linker; sets each call's `target` against unique `(module_name, qualname)` pairs across all documents of the run (so multi-file packages link cleanly while duplicate pairs fail safe).
+- `src/flowcharts/backends/`: renderers that depend only on the IR. `callgraph.py` draws the run's call graph. `dot_runner.py` runs Graphviz `dot` with a time limit, for the CLI's pictures and the desktop layout.
+- `src/flowcharts/inputs.py`: expands path arguments (directory walk skipping `__pycache__` and `vendor`, `--exclude`), deduplicates them, assigns each file its output key and checks for output collisions.
+- `src/flowcharts/output.py`: writes each document under its output key in the selected formats, and the call graph as `OUTDIR/callgraph.<ext>`.
+- `src/flowcharts/pipeline.py`: `parse_all` parses and links the inputs of a run; shared by the CLI and the desktop worker. It prints nothing.
+- `src/flowcharts/cli_options.py`: the chart options, their validators and the exit codes; the desktop worker reuses its `--exclude` check.
+- `src/flowcharts/cli.py`: argument parsing, `--function` selection, warnings and exit codes.
 - `desktop/`: C++17 / Qt >= 6.4 Widgets desktop preview, built with CMake. Native graph items use Graphviz geometry; the GUI has no browser or HTTP dependency. Semantic navigation lives in `workspace.*`; rendering in `drawing.*`, `graphlayout.*` and `graphview.*`; application coordination in `mainwindow.*` / `mainwindow_data.cpp`.
-- `src/pyflowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. `workspace.py` holds the run: on each `refresh()` it checks whether the files changed (fingerprint of paths, keys and `stat()`, plus an open-probe for files that failed to read), waits for writes to settle, re-parses the whole run with the existing pipeline and publishes an immutable, numbered snapshot. `worker.py` serves the protocol and `layout.py` asks Graphviz for geometry. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. Release packages freeze it with PyInstaller (`desktop/packaging/`, see `desktop/README.md`).
+- `src/flowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. `workspace.py` holds the run: on each `refresh()` it checks whether the files changed (fingerprint of paths, keys and `stat()`, plus an open-probe for files that failed to read), waits for writes to settle, re-parses the whole run with the existing pipeline and publishes an immutable, numbered snapshot. `worker.py` serves the protocol and `layout.py` asks Graphviz for geometry. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. Release packages freeze it with PyInstaller (`desktop/packaging/`, see `desktop/README.md`).
 
 ## Rules
 
 **Layering**
 - Backends, the linker and the CLI must not import `ast`, tree-sitter or anything from `frontends/python/` or `frontends/go/`. Language-specific logic lives only in its frontend.
-- `src/pyflowcharts/desktop/` (the Python worker), `pipeline.py` and `cli_options.py` follow the same rule as the CLI: no `ast`, tree-sitter or anything from `frontends/python/` or `frontends/go/`.
+- `src/flowcharts/desktop/` (the Python worker), `pipeline.py` and `cli_options.py` follow the same rule as the CLI: no `ast`, tree-sitter or anything from `frontends/python/` or `frontends/go/`.
 - `cfg/` must not import tree-sitter or anything from `frontends/`. It knows nothing about Python.
 - Adding a language means adding a frontend module that produces `cfg.model` statements and registering its extensions. No backend or `cfg/` changes should be needed.
 

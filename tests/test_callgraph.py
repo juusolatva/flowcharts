@@ -5,11 +5,11 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from pyflowcharts.backends.callgraph import render_callgraph, to_callgraph_dot, to_callgraph_mermaid
-from pyflowcharts.calls import link
-from pyflowcharts.frontends.go import GoFrontend
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import ChartOptions
+from flowcharts.backends.callgraph import render_callgraph, to_callgraph_dot, to_callgraph_mermaid
+from flowcharts.calls import link
+from flowcharts.frontends.go import GoFrontend
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import ChartOptions
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz not installed")
 

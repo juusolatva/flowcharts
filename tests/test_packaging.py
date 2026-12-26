@@ -64,7 +64,7 @@ def test_licence_files_are_found_by_their_usual_names(name, expected):
 
 def test_the_engine_is_frozen_from_the_desktop_entry_point(tmp_path):
     arguments = load("freeze_engine").pyinstaller_arguments(tmp_path / "dist", tmp_path / "work")
-    assert arguments[-1].endswith(str(Path("pyflowcharts", "desktop", "__main__.py")))
+    assert arguments[-1].endswith(str(Path("flowcharts", "desktop", "__main__.py")))
     assert arguments[arguments.index("--name") + 1] == "flowcharts-engine"
     excluded = arguments.index("ssl")
     assert arguments[excluded - 1 : excluded + 1] == ["--exclude-module", "ssl"]

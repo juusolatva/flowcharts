@@ -2,9 +2,9 @@ import textwrap
 
 import pytest
 
-from pyflowcharts.frontends.go.discovery import find_functions
-from pyflowcharts.frontends.go.source import Source
-from pyflowcharts.frontends.go.validate import OUTSIDE, Validation, validate
+from flowcharts.frontends.go.discovery import find_functions
+from flowcharts.frontends.go.source import Source
+from flowcharts.frontends.go.validate import OUTSIDE, Validation, validate
 
 
 def check(text: str) -> Validation:

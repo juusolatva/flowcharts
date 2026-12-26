@@ -2,9 +2,9 @@ import textwrap
 
 import pytest
 
-from pyflowcharts.frontends.base import SourceError
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import ChartOptions
+from flowcharts.frontends.base import SourceError
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import ChartOptions
 
 
 def parse(text, **opts):

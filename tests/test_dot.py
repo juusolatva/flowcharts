@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 from conftest import chart_of
 
-from pyflowcharts.backends.dot import SHAPES, render, to_dot
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import MODULE_QUALNAME, Chart, ChartOptions
+from flowcharts.backends.dot import SHAPES, render, to_dot
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import MODULE_QUALNAME, Chart, ChartOptions
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz not installed")
 IF_SRC = "def f(x):\n    if x > 0:\n        return 1\n    g()\n"
