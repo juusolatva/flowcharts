@@ -96,3 +96,42 @@ def test_resolved_edges_skip_shared_module_names():
 def test_resolved_edges_include_module_chart_callers():
     src = "def main(): pass\nif __name__ == '__main__':\n    main()\n"
     assert resolved_edges(link([parse(src, "app")])) == [((0, "<module>"), (0, "main"))]
+
+
+def test_multi_file_package_links_distinct_functions():
+    a = parse("def Login():\n    Sign()\n", "internal/auth/login")
+    b = parse("def Sign(): pass\n", "internal/auth/token")
+    a = replace(a, module_name="internal/auth")
+    b = replace(b, module_name="internal/auth")
+    # Rewrite candidate to target the shared package name.
+    call = a.functions[0].calls[0]
+    a = replace(
+        a,
+        functions=[
+            replace(
+                a.functions[0], calls=[replace(call, candidates=[CallRef("internal/auth", "Sign")])]
+            )
+        ],
+    )
+    linked = link([a, b])
+    assert targets(linked[0], "Login") == [("Sign", ("internal/auth", "Sign"))]
+    assert resolved_edges(linked) == [((0, "Login"), (1, "Sign"))]
+    # Order independent:
+    linked_rev = link([b, a])
+    assert targets(linked_rev[1], "Login") == [("Sign", ("internal/auth", "Sign"))]
+    assert resolved_edges(linked_rev) == [((1, "Login"), (0, "Sign"))]
+
+
+def test_multi_file_package_leaves_duplicate_qualname_unlinked():
+    caller = parse("def run():\n    dup()\n    ok()\n", "app")
+    f = caller.functions[0]
+    calls = [
+        replace(f.calls[0], candidates=[CallRef("pkg", "dup")]),
+        replace(f.calls[1], candidates=[CallRef("pkg", "ok")]),
+    ]
+    caller = replace(caller, functions=[replace(f, calls=calls)])
+    p1 = replace(parse("def dup(): pass\n", "pkg/a"), module_name="pkg")
+    p2 = replace(parse("def dup(): pass\ndef ok(): pass\n", "pkg/b"), module_name="pkg")
+    linked = link([caller, p1, p2])
+    assert targets(linked[0], "run") == [("dup", None), ("ok", ("pkg", "ok"))]
+    assert resolved_edges(linked) == [((0, "run"), (2, "ok"))]

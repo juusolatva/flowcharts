@@ -16,6 +16,7 @@ class Found:
     qualname: str
     name: str
     receiver_type: str | None = None
+    receiver_name: str | None = None
 
 
 def find_functions(root: Node) -> list[Found]:
@@ -56,10 +57,10 @@ class _Finder:
         name = _text(node.child_by_field_name("name"))
         if not name:
             return
-        recv_type = _receiver_type(node)
+        recv_type, recv_name = _receiver_info(node)
         base = f"{recv_type}.{name}" if recv_type else name
         qualname = self._unique(base, node.start_point.row + 1, node.start_point.column)
-        self.found.append(Found(node, qualname, name, recv_type))
+        self.found.append(Found(node, qualname, name, recv_type, recv_name))
 
     def _unique(self, qualname: str, line: int, col: int) -> str:
         if qualname in self._seen:
@@ -74,14 +75,16 @@ def _skip_declaration(node: Node) -> bool:
     return node.child_by_field_name("body") is None and not node.has_error
 
 
-def _receiver_type(method: Node) -> str | None:
+def _receiver_info(method: Node) -> tuple[str | None, str | None]:
     recv = method.child_by_field_name("receiver")
     if recv is None:
-        return None
+        return None, None
     for param in named(recv):
         if param.type == "parameter_declaration":
-            return _base_type_name(param.child_by_field_name("type"))
-    return None
+            raw_name = _text(param.child_by_field_name("name"))
+            recv_name = raw_name if raw_name and raw_name != "_" else None
+            return _base_type_name(param.child_by_field_name("type")), recv_name
+    return None, None
 
 
 def _base_type_name(node: Node | None) -> str | None:
