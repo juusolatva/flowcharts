@@ -93,6 +93,10 @@ def _is_always_true(node: Node | None) -> bool:
     return node is not None and node.type == "true"
 
 
+def _is_hidden_step(stmt: Stmt) -> bool:
+    return isinstance(stmt, Step) and stmt.hidden
+
+
 def _is_panic_call(expr: Node) -> bool:
     if expr.type != "call_expression":
         return False
@@ -200,7 +204,9 @@ class _Converter:
     def _nested_block(self, node: Node, shadowed: frozenset[str]) -> list[Stmt]:
         """Preserve the per-block reveal rule before flattening into the enclosing block."""
         inner = self.block(node, shadowed)
-        if inner and all(isinstance(s, Step) and s.hidden for s in inner):
+        if not inner:
+            return []
+        if all(_is_hidden_step(s) for s in inner):
             return [replace(s, hidden=False) for s in inner if isinstance(s, Step)]
         return list(inner)
 
@@ -244,20 +250,16 @@ class _Converter:
         clause = next((c for c in named(node) if c.type != "block"), None)
         if clause is None:
             return Loop("for", loc, "True", None, self.block(body_node, shadowed), ())
-        label = f"for {self.src.source_text(clause)}"
         if clause.type == "range_clause":
+            label = f"for {self.src.source_text(clause)}"
             inner_shadowed = shadowed | (_decl_names(clause) & _BUILTINS)
             return Loop(label, loc, "next", "done", self.block(body_node, inner_shadowed), ())
-        return self._cond_for(clause, label, loc, body_node, shadowed)
+        return self._cond_for(node, clause, shadowed)
 
-    def _cond_for(
-        self,
-        clause: Node,
-        label: str,
-        loc: SourceLocation,
-        body_node: Node | None,
-        shadowed: frozenset[str],
-    ) -> Loop:
+    def _cond_for(self, node: Node, clause: Node, shadowed: frozenset[str]) -> Loop:
+        loc = self.src.location(node)
+        label = f"for {self.src.source_text(clause)}"
+        body_node = node.child_by_field_name("body")
         inner_shadowed = shadowed
         cond: Node | None = clause
         if clause.type == "for_clause":

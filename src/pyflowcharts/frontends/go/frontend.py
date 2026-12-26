@@ -41,7 +41,7 @@ class GoFrontend:
             module_name = _module_name(root, path, key)
             functions = find_functions(root)
             validation = validate(src, functions, path)
-            charts, warnings = _build_charts(functions, validation, src, path, options)
+            charts, warnings = _build_charts(functions, validation, src, options)
         except (RecursionError, MemoryError) as e:
             raise SourceError(path, TOO_DEEP) from e
         document = Document(
@@ -63,7 +63,6 @@ def _build_charts(
     functions: list[Found],
     validation: Validation,
     src: Source,
-    path: str,
     options: ChartOptions,
 ) -> tuple[list[FunctionChart], list[Diagnostic]]:
     warnings = list(validation.skipped.values())
@@ -71,7 +70,7 @@ def _build_charts(
     for func in functions:
         if func.qualname in validation.skipped:
             continue
-        chart, warning = _try_chart(func, src, path, options)
+        chart, warning = _try_chart(func, src, options)
         if chart is not None:
             charts.append(chart)
         if warning is not None:
@@ -85,17 +84,16 @@ def _build_charts(
 def _try_chart(
     func: Found,
     src: Source,
-    path: str,
     options: ChartOptions,
 ) -> tuple[FunctionChart | None, Diagnostic | None]:
     try:
         return _chart(func, src, options), None
     except StrayLoopTransfer as e:
         message = f"syntax error in '{func.qualname}'; function skipped"
-        return None, Diagnostic(path, e.loc.line, message, func.qualname)
+        return None, Diagnostic(src.path, e.loc.line, message, func.qualname)
     except ChartTooLarge as e:
         message = f"'{func.qualname}' is too large to chart ({e}); function skipped"
-        return None, Diagnostic(path, func.node.start_point.row + 1, message, func.qualname)
+        return None, Diagnostic(src.path, func.node.start_point.row + 1, message, func.qualname)
 
 
 def _chart(func: Found, src: Source, options: ChartOptions) -> FunctionChart:
