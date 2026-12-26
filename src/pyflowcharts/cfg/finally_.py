@@ -54,10 +54,13 @@ class ExceptionScope:
 
 @dataclass
 class FinallyContext:
+    break_depth: int  # len(builder.break_targets) when the `try` began
     loop_depth: int  # len(builder.loops) when the `try` began
-    # Paths that must run the finally body first, one copy of it per kind.
-    breaks: Frontier = field(default_factory=list)
-    continues: Frontier = field(default_factory=list)
+    fallthrough_depth: int  # len(builder.fallthroughs) when the `try` began
+    # Paths that must run the finally body first, one copy of it per kind/target.
+    breaks: dict[str | None, Frontier] = field(default_factory=dict)
+    continues: dict[str | None, Frontier] = field(default_factory=dict)
+    fallthroughs: Frontier = field(default_factory=list)
     returns: Frontier = field(default_factory=list)
     exceptions: Frontier = field(default_factory=list)
 
@@ -65,7 +68,9 @@ class FinallyContext:
 def emit_try(builder: ChartBuilder, stmt: Try, frontier: Frontier) -> Frontier:
     try_id = builder.add_node(stmt.loc, NodeKind.PROCESS, "try")
     builder.connect(frontier, try_id)
-    context = FinallyContext(len(builder.loops))
+    context = FinallyContext(
+        len(builder.break_targets), len(builder.loops), len(builder.fallthroughs)
+    )
     has_finally = stmt.finalbody is not None
     if has_finally:
         builder.pending.append(context)
@@ -99,22 +104,59 @@ def emit_try(builder: ChartBuilder, stmt: Try, frontier: Frontier) -> Frontier:
     # Transfers run their own copy of the finally body, then continue the transfer (which
     # outer `finally` blocks, loops and handlers route in turn). A finally body that ends
     # the path itself (e.g. its own `continue`) yields an empty frontier and overrides it.
-    routes: tuple[tuple[str, Frontier, Callable[[Frontier], None]], ...] = (
-        ("break", context.breaks, partial(builder.route_break, loc=stmt.loc)),
-        ("continue", context.continues, partial(builder.route_continue, loc=stmt.loc)),
-        ("return", context.returns, builder.route_return),
-        ("exception", context.exceptions, builder.route_exception),
-    )
-    for kind, pending, route in routes:
+    for suffix_kind, label, pending, route in _transfer_routes(builder, stmt, context):
         if pending:
             saved = builder.copy_suffix
             # Name the owning `try`, so copy paths through nested try blocks stay unique.
-            builder.copy_suffix += f"~{kind}@L{stmt.loc.line}C{stmt.loc.column}"
+            builder.copy_suffix += f"~{suffix_kind}@L{stmt.loc.line}C{stmt.loc.column}"
             try:
-                route(_finally_copy(builder, stmt, pending, f"finally ({kind})"))
+                route(_finally_copy(builder, stmt, pending, label))
             finally:
                 builder.copy_suffix = saved
     return result
+
+
+def _target_route(
+    kind: str,
+    target: str | None,
+    pending: Frontier,
+    route: Callable[[Frontier], None],
+) -> tuple[str, str, Frontier, Callable[[Frontier], None]]:
+    if target is None:
+        return (kind, f"finally ({kind})", pending, route)
+    return (f"{kind}.{target}", f"finally ({kind} {target})", pending, route)
+
+
+def _transfer_routes(
+    builder: ChartBuilder, stmt: Try, context: FinallyContext
+) -> list[tuple[str, str, Frontier, Callable[[Frontier], None]]]:
+    breaks = [
+        _target_route(
+            "break", target, pending, partial(builder.route_break, loc=stmt.loc, target=target)
+        )
+        for target, pending in context.breaks.items()
+    ]
+    continues = [
+        _target_route(
+            "continue",
+            target,
+            pending,
+            partial(builder.route_continue, loc=stmt.loc, target=target),
+        )
+        for target, pending in context.continues.items()
+    ]
+    return [
+        *breaks,
+        *continues,
+        (
+            "fallthrough",
+            "finally (fallthrough)",
+            context.fallthroughs,
+            partial(builder.route_fallthrough, loc=stmt.loc),
+        ),
+        ("return", "finally (return)", context.returns, builder.route_return),
+        ("exception", "finally (exception)", context.exceptions, builder.route_exception),
+    ]
 
 
 def _finally_copy(builder: ChartBuilder, stmt: Try, entry: Frontier, label: str) -> Frontier:
