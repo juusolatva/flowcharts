@@ -28,7 +28,7 @@ def test_end_to_end_document_and_source_text():
         "go",
         3,
         None,
-        "main",
+        "./main",
     )
     assert [f.qualname for f in doc.functions] == ["hello"]
     assert_graph_integrity(doc.functions[0])

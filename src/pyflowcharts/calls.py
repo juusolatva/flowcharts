@@ -19,11 +19,11 @@ def _unique_targets(documents: list[Document]) -> dict[CallRef, tuple[int, str]]
         for chart in doc.functions
     )
     return {
-        ref: (i, chart.qualname)
+        CallRef(doc.module_name, chart.qualname): (i, chart.qualname)
         for i, doc in enumerate(documents)
         if doc.module_name
         for chart in doc.functions
-        if counts[ref := CallRef(doc.module_name, chart.qualname)] == 1
+        if counts[CallRef(doc.module_name, chart.qualname)] == 1
     }
 
 

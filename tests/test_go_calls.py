@@ -39,14 +39,14 @@ def candidates_of(chart) -> list[tuple[str, list[tuple[str, str]]]]:
 @pytest.mark.parametrize(
     ("pkg", "key", "expected"),
     [
-        ("main", "main", "main"),
-        ("auth", "login", "auth"),
+        ("main", "main", "./main"),
+        ("auth", "login", "./auth"),
         ("", "standalone", "standalone"),
         ("auth", "internal/auth/login", "internal/auth"),
         ("main", "cmd/a/main", "cmd/a"),
         ("main", "cmd/b/main", "cmd/b"),
-        ("auth_test", "internal/auth/login_test", "internal/auth_test"),
-        ("auth_test", "auth/login_test", "auth_test"),
+        ("auth_test", "internal/auth/login_test", "internal/auth (auth_test)"),
+        ("auth_test", "auth/login_test", "auth (auth_test)"),
         ("cafe\u0301", "cafe\u0301/m", "caf\u00e9"),
     ],
 )
@@ -86,6 +86,7 @@ def test_parse_imports_and_suffix_candidates():
         CallRef("repo/internal/auth", "Login"),
         CallRef("internal/auth", "Login"),
         CallRef("auth", "Login"),
+        CallRef("./auth", "Login"),
     ]
 
 
@@ -224,14 +225,15 @@ def test_generic_calls_and_non_generic_type_conversion():
         "app",
     )
     assert candidates_of(fn(doc, "f")) == [
-        ("Fn", [("app", "Fn")]),
-        ("Fn", [("app", "Fn")]),
-        ("Fn", [("app", "Fn")]),
+        ("Fn", [("./app", "Fn")]),
+        ("Fn", [("./app", "Fn")]),
+        ("Fn", [("./app", "Fn")]),
         (
             "db.Fetch",
             [
                 ("example.com/db", "Fetch"),
                 ("db", "Fetch"),
+                ("./db", "Fetch"),
             ],
         ),
         (
@@ -239,6 +241,7 @@ def test_generic_calls_and_non_generic_type_conversion():
             [
                 ("example.com/db", "Fetch"),
                 ("db", "Fetch"),
+                ("./db", "Fetch"),
             ],
         ),
     ]
@@ -301,5 +304,80 @@ def test_external_test_package_isolation():
         "internal/auth/login_test",
     )
     linked = link([impl, test_doc])
-    assert test_doc.module_name == "internal/auth_test"
+    assert test_doc.module_name == "internal/auth (auth_test)"
     assert resolved_edges(linked) == [((1, "TestLogin"), (0, "Login"))]
+
+
+def test_separate_external_test_packages_stay_distinct():
+    t1 = parse_go(
+        "package api_test\nfunc TestA() { helper() }\nfunc helper() {}\n", "api/v1/a_test"
+    )
+    t2 = parse_go(
+        "package api_test\nfunc TestB() { helper() }\nfunc helper() {}\n", "api/v2/b_test"
+    )
+    assert t1.module_name == "api/v1 (api_test)"
+    assert t2.module_name == "api/v2 (api_test)"
+    linked = link([t1, t2])
+    assert resolved_edges(linked) == [
+        ((0, "TestA"), (0, "helper")),
+        ((1, "TestB"), (1, "helper")),
+    ]
+
+
+def test_root_package_distinct_from_child_and_importable():
+    root = parse_go("package auth\nfunc Root() { Helper() }\nfunc Helper() {}\n", "root")
+    child = parse_go("package auth\nfunc Child() { Helper() }\nfunc Helper() {}\n", "auth/extra")
+    assert root.module_name == "./auth"
+    assert child.module_name == "auth"
+    assert resolved_edges(link([root, child])) == [
+        ((0, "Root"), (0, "Helper")),
+        ((1, "Child"), (1, "Helper")),
+    ]
+    lib = parse_go("package mylib\nfunc Ping() {}\n", "mylib")
+    sub = parse_go(
+        'package main\nimport "github.com/org/mylib"\nfunc main() { mylib.Ping() }\n',
+        "cmd/tool/main",
+    )
+    assert resolved_edges(link([lib, sub])) == [((1, "main"), (0, "Ping"))]
+
+
+def test_type_parameters_shadow_package_functions():
+    doc = parse_go(
+        """
+        package app
+        func T(x int) int { return x }
+        func F[T ~int](x int) { _ = T(x) }
+        func (b *Box[T]) M(x int) { _ = T(x) }
+        """,
+        "app",
+    )
+    assert candidates_of(fn(doc, "F")) == [("T", [])]
+    assert candidates_of(fn(doc, "Box.M")) == [("T", [])]
+
+
+def test_escaped_interpreted_import_and_raw_import():
+    auth = parse_go("package auth\nfunc Login() {}\n", "internal/auth/login")
+    caller = parse_go(
+        """
+        package main
+        import (
+            a "example.com/internal/\\x61uth"
+            r `example.com/internal/\\x61uth`
+        )
+        func main() {
+            a.Login()
+            r.Login()
+        }
+        """,
+        "cmd/app/main",
+    )
+    assert resolved_edges(link([auth, caller])) == [((1, "main"), (0, "Login"))]
+    assert candidates_of(fn(caller, "main"))[1] == (
+        "r.Login",
+        [
+            ("example.com/internal/\\x61uth", "Login"),
+            ("internal/\\x61uth", "Login"),
+            ("\\x61uth", "Login"),
+            ("./\\x61uth", "Login"),
+        ],
+    )

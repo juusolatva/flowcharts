@@ -18,18 +18,19 @@ from pyflowcharts.ir import CallRef
 
 def package_module_name(root: Node, path: str, key: PurePosixPath | None) -> str:
     """Derive a Go file's ``module_name`` from its output key and ``package`` clause.
-    Single files use the package name; directory-walked files share their parent directory,
-    with external ``_test`` packages isolated from the package under test."""
+    Scan-root/single files use ``./<package>`` so they never merge with a child directory of
+    the same name; directory-walked files share their parent directory, with external
+    ``_test`` packages qualified by their full parent path."""
     pkg_raw = package_name(root)
     pkg = unicodedata.normalize("NFC", pkg_raw) if pkg_raw else ""
     eff_key = key if key is not None else PurePosixPath(PurePath(path).stem)
     parts = tuple(unicodedata.normalize("NFC", p) for p in eff_key.parts)
     if len(parts) <= 1:
-        return pkg or (parts[0] if parts else "")
-    parent = parts[:-1]
-    if _is_external_test_pkg(pkg, parent[-1]):
-        return "/".join([*parent[:-1], pkg])
-    return "/".join(parent)
+        return f"./{pkg}" if pkg else (parts[0] if parts else "")
+    parent = "/".join(parts[:-1])
+    if _is_external_test_pkg(pkg, parts[-2]):
+        return f"{parent} ({pkg})"
+    return parent
 
 
 def _is_external_test_pkg(pkg: str, dir_name: str) -> bool:
@@ -145,7 +146,35 @@ def _is_param_shadowed(name: str, scope: Found | None, params: dict[int, frozens
 def _shadowed_params(func: Node) -> frozenset[str]:
     names = param_list_names(func.child_by_field_name("parameters"))
     names.update(param_list_names(func.child_by_field_name("result")))
+    names.update(param_list_names(func.child_by_field_name("type_parameters")))
+    names.update(_receiver_type_params(func))
     return frozenset(names)
+
+
+def _receiver_type_params(func: Node) -> set[str]:
+    recv = func.child_by_field_name("receiver")
+    if recv is None:
+        return set()
+    names: set[str] = set()
+    _collect_type_args(recv, names)
+    return names
+
+
+def _collect_type_args(node: Node, out: set[str]) -> None:
+    if node.type == "type_arguments":
+        _collect_type_idents(node, out)
+        return
+    for child in named(node):
+        _collect_type_args(child, out)
+
+
+def _collect_type_idents(node: Node, out: set[str]) -> None:
+    if node.type == "type_identifier":
+        if text := name_text(node):
+            out.add(text)
+        return
+    for child in named(node):
+        _collect_type_idents(child, out)
 
 
 def _calls(node: Node) -> Iterator[Node]:
