@@ -8,9 +8,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from pyflowcharts.frontends.base import Frontend, SourceError, UnsupportedLanguageError
+from pyflowcharts.frontends.go import GoFrontend
 from pyflowcharts.frontends.python import PythonFrontend
 
-FRONTENDS: tuple[Frontend, ...] = (PythonFrontend(),)
+FRONTENDS: tuple[Frontend, ...] = (PythonFrontend(), GoFrontend())
 
 
 def supported_extensions() -> tuple[str, ...]:

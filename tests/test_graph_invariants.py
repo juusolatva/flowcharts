@@ -5,6 +5,7 @@ import textwrap
 import pytest
 from conftest import assert_graph_integrity
 
+from pyflowcharts.frontends.go import GoFrontend
 from pyflowcharts.frontends.python import PythonFrontend
 from pyflowcharts.ir import ChartOptions
 
@@ -94,8 +95,61 @@ CORPUS = {
 }
 
 
+GO_CORPUS = {
+    "if_else_if_initializers": """
+        package main
+        func f() {
+            if a := load(); a > 0 {
+                if b := check(a); b {
+                    handle(a)
+                }
+            } else if c := fallback(); c != 0 {
+                use(c)
+            } else {
+                panic("bad")
+            }
+        }
+    """,
+    "nested_for_break_continue": """
+        package main
+        func f(grid [][]int) {
+            for _, row := range grid {
+                for i := 0; i < len(row); i++ {
+                    if row[i] < 0 {
+                        continue
+                    }
+                    if row[i] == 0 {
+                        break
+                    }
+                    defer record(row[i])
+                }
+            }
+        }
+    """,
+    "methods_and_duplicate_init": """
+        package main
+        func init() { setupA() }
+        func init() { setupB() }
+        func (s *Srv[T]) Handle(x T) error {
+            for {
+                if ready() {
+                    return nil
+                }
+            }
+        }
+    """,
+}
+
+
 @pytest.mark.parametrize("name", sorted(CORPUS))
 def test_corpus_graph_integrity(name):
     src = textwrap.dedent(CORPUS[name]).encode()
     for chart in PythonFrontend().parse(src, f"{name}.py", ChartOptions()).document.functions:
+        assert_graph_integrity(chart)
+
+
+@pytest.mark.parametrize("name", sorted(GO_CORPUS))
+def test_go_corpus_graph_integrity(name):
+    src = textwrap.dedent(GO_CORPUS[name]).encode()
+    for chart in GoFrontend().parse(src, f"{name}.go", ChartOptions()).document.functions:
         assert_graph_integrity(chart)
