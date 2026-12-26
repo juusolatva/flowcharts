@@ -4,8 +4,14 @@ from pathlib import Path
 import pytest
 from conftest import chart_of, flow
 
-from pyflowcharts.frontends import SourceError, UnsupportedLanguageError, frontend_for_path
+from pyflowcharts.frontends import (
+    SourceError,
+    UnsupportedLanguageError,
+    frontend_for_path,
+    supported_extensions,
+)
 from pyflowcharts.frontends.base import Diagnostic, ParseResult
+from pyflowcharts.frontends.go import GoFrontend
 from pyflowcharts.frontends.python import PythonFrontend
 from pyflowcharts.ir import ChartOptions, NodeKind, Parameter, ParamKind
 
@@ -154,6 +160,8 @@ def test_coding_cookie():
 
 def test_registry():
     assert isinstance(frontend_for_path(Path("x.PY")), PythonFrontend)
+    assert isinstance(frontend_for_path(Path("x.GO")), GoFrontend)
+    assert supported_extensions() == (".py", ".go")
     with pytest.raises(UnsupportedLanguageError):
         frontend_for_path(Path("x.js"))
 
