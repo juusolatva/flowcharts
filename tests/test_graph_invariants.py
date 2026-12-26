@@ -138,6 +138,37 @@ GO_CORPUS = {
             }
         }
     """,
+    "switch_select_labels_and_goto": """
+        package main
+        func dispatch(x any, ch chan int) {
+        Outer:
+            for i := 0; i < 3; i++ {
+                switch n := i; n {
+                case 0:
+                    a()
+                    fallthrough
+                case 1:
+                    b()
+                default:
+                    continue Outer
+                }
+                switch v := x.(type) {
+                case int:
+                    use(v)
+                case string, []byte:
+                    break Outer
+                }
+                select {
+                case m := <-ch:
+                    use(m)
+                default:
+                    goto Done
+                }
+            }
+        Done:
+            select {}
+        }
+    """,
 }
 
 
