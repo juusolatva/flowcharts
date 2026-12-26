@@ -362,17 +362,27 @@ def test_escaped_interpreted_import_and_raw_import():
         package main
         import (
             a "example.com/internal/\\x61uth"
+            u "example.com/internal/\\141\\u0075th"
             r `example.com/internal/\\x61uth`
         )
         func main() {
             a.Login()
+            u.Login()
             r.Login()
         }
         """,
         "cmd/app/main",
     )
-    assert resolved_edges(link([auth, caller])) == [((1, "main"), (0, "Login"))]
-    assert candidates_of(fn(caller, "main"))[1] == (
+    linked = link([auth, caller])
+    assert resolved_edges(linked) == [((1, "main"), (0, "Login"))]
+    calls = fn(linked[1], "main").calls
+    target = CallRef("internal/auth", "Login")
+    assert [(c.text, c.target) for c in calls] == [
+        ("a.Login", target),
+        ("u.Login", target),
+        ("r.Login", None),
+    ]
+    assert candidates_of(fn(caller, "main"))[2] == (
         "r.Login",
         [
             ("example.com/internal/\\x61uth", "Login"),

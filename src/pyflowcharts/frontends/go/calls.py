@@ -26,11 +26,17 @@ def package_module_name(root: Node, path: str, key: PurePosixPath | None) -> str
     eff_key = key if key is not None else PurePosixPath(PurePath(path).stem)
     parts = tuple(unicodedata.normalize("NFC", p) for p in eff_key.parts)
     if len(parts) <= 1:
-        return f"./{pkg}" if pkg else (parts[0] if parts else "")
+        return _root_module_name(pkg, parts)
     parent = "/".join(parts[:-1])
     if _is_external_test_pkg(pkg, parts[-2]):
         return f"{parent} ({pkg})"
     return parent
+
+
+def _root_module_name(pkg: str, parts: tuple[str, ...]) -> str:
+    if pkg:
+        return f"./{pkg}"
+    return parts[0] if parts else ""
 
 
 def _is_external_test_pkg(pkg: str, dir_name: str) -> bool:

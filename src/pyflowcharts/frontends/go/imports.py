@@ -12,41 +12,47 @@ from pyflowcharts.frontends.go.source import named
 from pyflowcharts.ir import CallRef
 
 _MAJOR_VERSION = re.compile(r"^v([2-9]|[1-9]\d+)$")
-_SIMPLE_ESCAPES = {
-    "a": b"\a",
-    "b": b"\b",
-    "f": b"\f",
-    "n": b"\n",
-    "r": b"\r",
-    "t": b"\t",
-    "v": b"\v",
-    "\\": b"\\",
-    '"': b'"',
-    "'": b"'",
+_SIMPLE_ESCAPES: dict[bytes, bytes] = {
+    b"a": b"\a",
+    b"b": b"\b",
+    b"f": b"\f",
+    b"n": b"\n",
+    b"r": b"\r",
+    b"t": b"\t",
+    b"v": b"\v",
+    b"\\": b"\\",
+    b'"': b'"',
 }
-_NUMERIC_WIDTHS = {"x": 2, "u": 4, "U": 8}
+_GO_ESCAPE = re.compile(
+    rb'\\([abfnrtv\\"]|[0-7]{3}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})'
+)
 
 
 def parse_imports(root: Node) -> dict[str, list[str]]:
     """Map local import aliases in ``root`` to imported Go paths in source order.
     Blank (``_``) and dot (``.``) imports are skipped."""
     bindings: dict[str, list[str]] = {}
-    for child in named(root):
-        if child.type != "import_declaration":
-            continue
-        for spec in _import_specs(child):
-            _record_spec(spec, bindings)
+    for spec in _all_import_specs(root):
+        _record_spec(spec, bindings)
     return bindings
 
 
-def _import_specs(decl: Node) -> list[Node]:
+def _all_import_specs(root: Node) -> list[Node]:
     specs: list[Node] = []
-    for child in named(decl):
-        if child.type == "import_spec":
-            specs.append(child)
-        elif child.type == "import_spec_list":
-            specs.extend(s for s in named(child) if s.type == "import_spec")
+    for decl in _nodes_of_type(root, "import_declaration"):
+        specs.extend(_decl_specs(decl))
     return specs
+
+
+def _decl_specs(decl: Node) -> list[Node]:
+    specs = _nodes_of_type(decl, "import_spec")
+    for spec_list in _nodes_of_type(decl, "import_spec_list"):
+        specs.extend(_nodes_of_type(spec_list, "import_spec"))
+    return specs
+
+
+def _nodes_of_type(parent: Node, node_type: str) -> list[Node]:
+    return [c for c in named(parent) if c.type == node_type]
 
 
 def _record_spec(spec: Node, bindings: dict[str, list[str]]) -> None:
@@ -68,54 +74,39 @@ def _decode_import_path(node: Node | None) -> str:
     raw = name_text(node)
     if node.type == "raw_string_literal":
         return raw.strip("`")
-    quoted = len(raw) >= 2 and raw.startswith('"')
-    inner = raw[1:-1] if quoted and raw.endswith('"') else raw
+    inner = raw.removeprefix('"').removesuffix('"')
     return _unescape_go(inner)
 
 
 def _unescape_go(text: str) -> str:
-    if "\\" not in text:
-        return text
-    out = bytearray()
-    i = 0
-    while i < len(text):
-        if text[i] != "\\" or i + 1 >= len(text):
-            out.extend(text[i].encode("utf-8"))
-            i += 1
-            continue
-        chunk, step = _decode_escape(text, i)
-        out.extend(chunk)
-        i += step
-    return out.decode("utf-8", errors="replace")
+    raw = _GO_ESCAPE.sub(_replace_escape, text.encode("utf-8"))
+    return raw.decode("utf-8", errors="replace")
 
 
-def _decode_escape(text: str, pos: int) -> tuple[bytes, int]:
-    ch = text[pos + 1]
-    if ch in _SIMPLE_ESCAPES:
-        return _SIMPLE_ESCAPES[ch], 2
-    if ch in _NUMERIC_WIDTHS:
-        return _decode_numeric(text, pos, ch)
-    digits = text[pos + 1 : pos + 4]
-    if len(digits) == 3 and all(c in "01234567" for c in digits):
-        value = int(digits, 8)
-        return (bytes([value]) if value <= 0xFF else digits.encode("utf-8")), 4
-    return ch.encode("utf-8"), 2
+def _replace_escape(match: re.Match[bytes]) -> bytes:
+    token = match.group(1)
+    if token in _SIMPLE_ESCAPES:
+        return _SIMPLE_ESCAPES[token]
+    prefix = token[:1]
+    if prefix == b"x":
+        return bytes([int(token[1:], 16)])
+    if prefix in (b"u", b"U"):
+        return _decode_unicode(token[1:], match.group(0))
+    return _decode_octal(token, match.group(0))
 
 
-def _decode_numeric(text: str, pos: int, kind: str) -> tuple[bytes, int]:
-    width = _NUMERIC_WIDTHS[kind]
-    digits = text[pos + 2 : pos + 2 + width]
-    if len(digits) != width:
-        return text[pos : pos + 2].encode("utf-8"), 2
-    try:
-        value = int(digits, 16)
-    except ValueError:
-        return text[pos : pos + 2].encode("utf-8"), 2
-    if kind == "x":
-        return bytes([value]), 2 + width
-    if 0 <= value <= 0x10FFFF:
-        return chr(value).encode("utf-8"), 2 + width
-    return text[pos : pos + 2].encode("utf-8"), 2
+def _decode_unicode(digits: bytes, fallback: bytes) -> bytes:
+    codepoint = int(digits, 16)
+    if codepoint > 0x10FFFF:
+        return fallback
+    if 0xD800 <= codepoint <= 0xDFFF:
+        return fallback
+    return chr(codepoint).encode("utf-8")
+
+
+def _decode_octal(digits: bytes, fallback: bytes) -> bytes:
+    value = int(digits, 8)
+    return bytes([value]) if value <= 0xFF else fallback
 
 
 def _spec_alias(spec: Node, import_path: str) -> str:
@@ -127,8 +118,12 @@ def _spec_alias(spec: Node, import_path: str) -> str:
     return name_text(name)
 
 
+def _path_segments(import_path: str) -> list[str]:
+    return [seg for seg in import_path.split("/") if seg]
+
+
 def _default_alias(import_path: str) -> str:
-    segs = [s for s in import_path.split("/") if s]
+    segs = _path_segments(import_path)
     if not segs:
         return ""
     if len(segs) >= 2 and _MAJOR_VERSION.match(segs[-1]):
@@ -141,9 +136,15 @@ def import_candidates(paths: list[str], qualname: str) -> list[CallRef]:
     lowest-priority ``./<alias>`` fallback for imports targeting a scan-root Go package."""
     refs: list[CallRef] = []
     for raw_path in paths:
-        norm = unicodedata.normalize("NFC", raw_path)
-        segs = [s for s in norm.split("/") if s]
-        refs.extend(CallRef("/".join(segs[i:]), qualname) for i in range(len(segs)))
-        if alias := _default_alias(norm):
-            refs.append(CallRef(f"./{alias}", qualname))
+        refs.extend(_candidates_for_path(raw_path, qualname))
     return list(dict.fromkeys(refs))
+
+
+def _candidates_for_path(raw_path: str, qualname: str) -> list[CallRef]:
+    norm = unicodedata.normalize("NFC", raw_path)
+    segs = _path_segments(norm)
+    refs = [CallRef("/".join(segs[i:]), qualname) for i in range(len(segs))]
+    alias = _default_alias(norm)
+    if alias:
+        refs.append(CallRef(f"./{alias}", qualname))
+    return refs
