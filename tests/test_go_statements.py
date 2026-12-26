@@ -260,7 +260,7 @@ def test_if_with_initializers():
     )
 
 
-def test_for_c_style_condition_infinite_and_range():
+def test_for_c_style_and_condition_loops():
     c_style = chart("""
         package p
         func f(n int) {
@@ -309,6 +309,8 @@ def test_for_c_style_condition_infinite_and_range():
     assert ("for x > 0", "step()", "True") in flow(cond_only)
     assert ("for x > 0", "after()", "False") in flow(cond_only)
 
+
+def test_for_infinite_and_range_loops():
     for header in ("for", "for true", "for (true)"):
         inf = chart(f"""
             package p
@@ -349,6 +351,143 @@ def test_for_c_style_condition_infinite_and_range():
     """)
     assert ("for range xs", "tick()", "next") in flow(rng_bare)
     assert ("for range xs", "end", "done") in flow(rng_bare)
+
+
+def test_inc_dec_hidden_unless_call():
+    c = chart("""
+        package p
+        func f(a []int, p *Holder) {
+            i++
+            j--
+            a[idx()]++
+            p.get().x--
+        }
+    """)
+    shown = labels(c)
+    assert {"a[idx()]++", "p.get().x--"} <= shown
+    assert not {"i++", "j--"} & shown
+
+
+def test_nested_block_reveal_rule():
+    c = chart("""
+        package p
+        func f() {
+            {
+                x := 1
+                _ = x
+            }
+            println("done")
+        }
+    """)
+    assert {"x := 1", "_ = x", 'println("done")'} <= labels(c)
+    assert {
+        ("func f()", "x := 1", None),
+        ("x := 1", "_ = x", None),
+        ("_ = x", 'println("done")', None),
+    } <= flow(c)
+
+    mixed = chart("""
+        package p
+        func f() {
+            {
+                x := 1
+                work()
+            }
+            println("done")
+        }
+    """)
+    assert "x := 1" not in labels(mixed)
+    assert {"work()", 'println("done")'} <= labels(mixed)
+
+
+def test_shadowed_panic_parameter_and_package_decl():
+    param_panic = chart("""
+        package p
+        func f(panic func(string)) {
+            panic("note")
+            after()
+        }
+    """)
+    node = next(n for n in param_panic.nodes if n.label == 'panic("note")')
+    assert node.kind is NodeKind.PROCESS
+    assert ('panic("note")', "after()", None) in flow(param_panic)
+
+    pkg_panic = chart(
+        """
+        package p
+        func panic(s string) {}
+        func f() {
+            panic("note")
+            after()
+        }
+        """,
+        qualname="f",
+    )
+    assert ('panic("note")', "after()", None) in flow(pkg_panic)
+
+    scoped = chart("""
+        package p
+        func f() {
+            {
+                panic := noop
+                panic("ok")
+                inner()
+            }
+            panic("real")
+            dead()
+        }
+    """)
+    edges = flow(scoped)
+    assert ('panic("ok")', "inner()", None) in edges
+    assert ('panic("real")', "end", None) in edges
+    assert not any(tgt == "dead()" for _, tgt, _ in edges)
+
+    ranged = chart("""
+        package p
+        func f(fns []func(string)) {
+            for _, panic := range fns {
+                panic("x")
+                after()
+            }
+        }
+    """)
+    assert ('panic("x")', "after()", None) in flow(ranged)
+
+
+def test_shadowed_true_keeps_loop_exit():
+    param_true = chart("""
+        package p
+        func f(true bool) {
+            for true {
+                work()
+            }
+            after()
+        }
+    """)
+    assert ("for true", "after()", "False") in flow(param_true)
+
+    local_true = chart("""
+        package p
+        func f() {
+            true := cond()
+            for true {
+                work()
+            }
+            after()
+        }
+    """)
+    assert ("for true", "after()", "False") in flow(local_true)
+
+    init_true = chart("""
+        package p
+        func f() {
+            for true := init(); true; step() {
+                work()
+            }
+            after()
+        }
+    """)
+    assert ("for true := init(); true; step()", "after()", "False") in flow(init_true)
 
 
 def test_break_and_continue_inside_and_outside_loops():

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import tree_sitter_go
 from tree_sitter import Language, Node, Parser, Tree
 
@@ -59,15 +61,20 @@ class Source:
             if leaf.type in _DROPPED:
                 dropped = True
                 continue
-            if previous is not None:
-                gap = self.data[previous.end_byte : leaf.start_byte]
-                if gap and (dropped or b"\n" in gap):
-                    parts.append(self._joined_gap(previous, leaf))
-                else:
-                    parts.append(gap)  # same-line text is kept as written
+            parts.append(self._separator(previous, leaf, dropped))
             parts.append(self.data[leaf.start_byte : leaf.end_byte])
             previous, dropped = leaf, False
         return b"".join(parts).decode()
+
+    def _separator(self, previous: Node | None, leaf: Node, dropped: bool) -> bytes:
+        if previous is None:
+            return b""
+        gap = self.data[previous.end_byte : leaf.start_byte]
+        if not gap:
+            return b""
+        if dropped or b"\n" in gap:
+            return self._joined_gap(previous, leaf)
+        return gap
 
     def _joined_gap(self, previous: Node, leaf: Node) -> bytes:
         """What replaces a line break between two tokens: one space, or nothing next to a
@@ -90,7 +97,7 @@ class Source:
         )
 
 
-def _leaves(node: Node):
+def _leaves(node: Node) -> Iterator[Node]:
     """Tokens in source order, comments included; string and rune literals count as one."""
     if node.child_count == 0 or node.type in _VERBATIM:
         yield node

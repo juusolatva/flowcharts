@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from tree_sitter import Node
 
 from pyflowcharts.cfg.model import (
@@ -16,12 +18,15 @@ from pyflowcharts.cfg.model import (
     Terminal,
 )
 from pyflowcharts.frontends.go.source import Source, named
-from pyflowcharts.ir import ChartOptions, NodeKind
+from pyflowcharts.ir import ChartOptions, NodeKind, SourceLocation
+
+_BUILTINS = frozenset({"panic", "true"})
 
 
 def convert_body(func: Node, src: Source, options: ChartOptions) -> Block:
     """The function or method body as model statements."""
-    return _Converter(src, options).block(func.child_by_field_name("body"))
+    shadowed = _initial_shadowed(func, _root(func))
+    return _Converter(src, options).block(func.child_by_field_name("body"), shadowed)
 
 
 def signature_label(func: Node, src: Source, options: ChartOptions) -> str:
@@ -41,19 +46,27 @@ def signature_label(func: Node, src: Source, options: ChartOptions) -> str:
     return " ".join(parts)
 
 
+def _root(node: Node) -> Node:
+    while node.parent is not None:
+        node = node.parent
+    return node
+
+
 def _field_text(node: Node, field: str, src: Source) -> str:
     child = node.child_by_field_name(field)
     return src.source_text(child) if child is not None else ""
+
+
+def _name_text(node: Node | None) -> str:
+    return (node.text or b"").decode() if node is not None else ""
 
 
 def _block_nodes(block: Node | None) -> list[Node]:
     """Statements inside a Go ``block``, unwrapping its ``statement_list`` child."""
     if block is None:
         return []
-    for child in named(block):
-        if child.type == "statement_list":
-            return named(child)
-    return []
+    stmt_list = next((c for c in named(block) if c.type == "statement_list"), None)
+    return named(stmt_list) if stmt_list is not None else []
 
 
 def _contains_call(node: Node | None) -> bool:
@@ -87,88 +100,174 @@ def _is_panic_call(expr: Node) -> bool:
     return fn is not None and fn.type == "identifier" and fn.text == b"panic"
 
 
+def _decl_names(node: Node) -> set[str]:
+    """Names declared directly by ``node`` (used to track shadowed built-ins)."""
+    match node.type:
+        case "short_var_declaration":
+            return _expr_list_names(node.child_by_field_name("left"))
+        case "range_clause":
+            if any(c.type == ":=" for c in node.children):
+                return _expr_list_names(node.child_by_field_name("left"))
+            return set()
+        case "var_declaration" | "const_declaration" | "type_declaration":
+            return _spec_names(node)
+        case "function_declaration":
+            name = _name_text(node.child_by_field_name("name"))
+            return {name} if name else set()
+        case _:
+            return set()
+
+
+def _expr_list_names(expr_list: Node | None) -> set[str]:
+    if expr_list is None:
+        return set()
+    return {_name_text(child) for child in named(expr_list)}
+
+
+def _spec_names(node: Node) -> set[str]:
+    names: set[str] = set()
+    for child in named(node):
+        if child.type.endswith("_spec_list"):
+            names.update(_spec_names(child))
+        elif child.type.endswith("_spec") or child.type == "type_alias":
+            names.update(_name_text(n) for n in child.children_by_field_name("name"))
+    return names
+
+
+def _param_list_names(node: Node | None) -> set[str]:
+    if node is None:
+        return set()
+    names: set[str] = set()
+    for child in named(node):
+        names.update(_name_text(n) for n in child.children_by_field_name("name"))
+    return names
+
+
+def _initial_shadowed(func: Node, root: Node) -> frozenset[str]:
+    names: set[str] = set()
+    for child in named(root):
+        names.update(_decl_names(child))
+    for field in ("receiver", "type_parameters", "parameters", "result"):
+        names.update(_param_list_names(func.child_by_field_name(field)))
+    return frozenset(names & _BUILTINS)
+
+
 class _Converter:
     def __init__(self, src: Source, options: ChartOptions) -> None:
         self.src = src
         self.options = options
 
-    def block(self, block: Node | None) -> Block:
-        return self.stmts(_block_nodes(block))
+    def block(self, block: Node | None, shadowed: frozenset[str]) -> Block:
+        return self.stmts(_block_nodes(block), shadowed)
 
-    def stmts(self, nodes: list[Node]) -> Block:
+    def stmts(self, nodes: list[Node], shadowed: frozenset[str]) -> Block:
+        scope = set(shadowed)
         out: list[Stmt] = []
         for node in nodes:
-            out.extend(self.stmt(node))
+            out.extend(self.stmt(node, frozenset(scope)))
+            scope.update(_decl_names(node) & _BUILTINS)
         return tuple(out)
 
-    def stmt(self, node: Node) -> tuple[Stmt, ...]:
+    def stmt(self, node: Node, shadowed: frozenset[str]) -> list[Stmt]:
         loc = self.src.location(node)
         match node.type:
             case "empty_statement":
-                return ()
+                return []
             case "block":
-                return self.block(node)
+                return self._nested_block(node, shadowed)
             case "short_var_declaration" | "assignment_statement":
                 hidden = not _contains_call(node.child_by_field_name("right"))
-                return (Step(self.src.source_text(node), loc, hidden=hidden),)
+                return [Step(self.src.source_text(node), loc, hidden=hidden)]
             case "inc_statement" | "dec_statement":
-                return (Step(self.src.source_text(node), loc, hidden=True),)
+                return [Step(self.src.source_text(node), loc, hidden=not _contains_call(node))]
             case "var_declaration" | "const_declaration":
-                return (Step(self.src.source_text(node), loc, hidden=not _decl_has_call(node)),)
+                return [Step(self.src.source_text(node), loc, hidden=not _decl_has_call(node))]
             case "return_statement":
-                values = named(node)
-                if not values or not self.options.show_returns:
-                    return (Terminal(NodeKind.RETURN, "return", loc),)
-                return (
-                    Terminal(NodeKind.RETURN, f"return {self.src.source_text(values[0])}", loc),
-                )
+                return [self._return(node, loc)]
             case "expression_statement":
-                children = named(node)
-                if len(children) == 1 and _is_panic_call(children[0]):
-                    return (Terminal(NodeKind.RAISE, self.src.source_text(node), loc),)
-                return (Step(self.src.source_text(node), loc),)
+                return [self._expression(node, loc, shadowed)]
             case "if_statement":
-                return self._if(node)
+                return self._if(node, shadowed)
             case "for_statement":
-                return (self._for(node),)
+                return [self._for(node, shadowed)]
             case "break_statement":
-                return (Break(loc),)
+                return [Break(loc)]
             case "continue_statement":
-                return (Continue(loc),)
+                return [Continue(loc)]
             case _:
-                return (Step(self.src.source_text(node), loc),)
+                return [Step(self.src.source_text(node), loc)]
 
-    def _if(self, node: Node) -> tuple[Stmt, ...]:
+    def _nested_block(self, node: Node, shadowed: frozenset[str]) -> list[Stmt]:
+        """Preserve the per-block reveal rule before flattening into the enclosing block."""
+        inner = self.block(node, shadowed)
+        if inner and all(isinstance(s, Step) and s.hidden for s in inner):
+            return [replace(s, hidden=False) for s in inner if isinstance(s, Step)]
+        return list(inner)
+
+    def _return(self, node: Node, loc: SourceLocation) -> Terminal:
+        values = named(node)
+        if not values or not self.options.show_returns:
+            return Terminal(NodeKind.RETURN, "return", loc)
+        return Terminal(NodeKind.RETURN, f"return {self.src.source_text(values[0])}", loc)
+
+    def _expression(self, node: Node, loc: SourceLocation, shadowed: frozenset[str]) -> Stmt:
+        children = named(node)
+        is_panic = "panic" not in shadowed and len(children) == 1 and _is_panic_call(children[0])
+        if is_panic:
+            return Terminal(NodeKind.RAISE, self.src.source_text(node), loc)
+        return Step(self.src.source_text(node), loc)
+
+    def _if(self, node: Node, shadowed: frozenset[str]) -> list[Stmt]:
+        scope = set(shadowed)
         out: list[Stmt] = []
         if (init := node.child_by_field_name("initializer")) is not None:
-            out.extend(self.stmt(init))
-        cond = self._text(node, "condition")
-        arms = [Arm("True", self.block(node.child_by_field_name("consequence")))]
+            out.extend(self.stmt(init, frozenset(scope)))
+            scope.update(_decl_names(init) & _BUILTINS)
+        inner_shadowed = frozenset(scope)
+        arms = [Arm("True", self.block(node.child_by_field_name("consequence"), inner_shadowed))]
         default: str | None = "False"
         if (alt := node.child_by_field_name("alternative")) is not None:
             default = None
-            if alt.type == "if_statement":
-                arms.append(Arm("False", self._if(alt)))
-            else:
-                arms.append(Arm("False", self.block(alt)))
+            alt_body = (
+                tuple(self._if(alt, inner_shadowed))
+                if alt.type == "if_statement"
+                else self.block(alt, inner_shadowed)
+            )
+            arms.append(Arm("False", alt_body))
+        cond = self._text(node, "condition")
         out.append(Branch(f"if {cond}", self.src.location(node), tuple(arms), default))
-        return tuple(out)
+        return out
 
-    def _for(self, node: Node) -> Loop:
+    def _for(self, node: Node, shadowed: frozenset[str]) -> Loop:
         loc = self.src.location(node)
-        body = self.block(node.child_by_field_name("body"))
+        body_node = node.child_by_field_name("body")
         clause = next((c for c in named(node) if c.type != "block"), None)
         if clause is None:
-            return Loop("for", loc, "True", None, body, ())
+            return Loop("for", loc, "True", None, self.block(body_node, shadowed), ())
         label = f"for {self.src.source_text(clause)}"
         if clause.type == "range_clause":
-            return Loop(label, loc, "next", "done", body, ())
+            inner_shadowed = shadowed | (_decl_names(clause) & _BUILTINS)
+            return Loop(label, loc, "next", "done", self.block(body_node, inner_shadowed), ())
+        return self._cond_for(clause, label, loc, body_node, shadowed)
+
+    def _cond_for(
+        self,
+        clause: Node,
+        label: str,
+        loc: SourceLocation,
+        body_node: Node | None,
+        shadowed: frozenset[str],
+    ) -> Loop:
+        inner_shadowed = shadowed
+        cond: Node | None = clause
         if clause.type == "for_clause":
+            init = clause.child_by_field_name("initializer")
+            if init is not None:
+                inner_shadowed = shadowed | (_decl_names(init) & _BUILTINS)
             cond = clause.child_by_field_name("condition")
-            exit_label = None if cond is None or _is_always_true(cond) else "False"
-            return Loop(label, loc, "True", exit_label, body, ())
-        exit_label = None if _is_always_true(clause) else "False"
-        return Loop(label, loc, "True", exit_label, body, ())
+        always_true = "true" not in inner_shadowed and _is_always_true(cond)
+        exit_label = None if cond is None or always_true else "False"
+        return Loop(label, loc, "True", exit_label, self.block(body_node, inner_shadowed), ())
 
     def _text(self, node: Node, field: str) -> str:
         return _field_text(node, field, self.src)

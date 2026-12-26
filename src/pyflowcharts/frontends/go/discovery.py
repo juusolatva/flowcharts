@@ -133,9 +133,8 @@ def returns(func: Node, src: Source) -> str | None:
 
 
 def package_name(root: Node) -> str | None:
-    for child in root.children:
-        if child.type == "package_clause":
-            for part in named(child):
-                if part.type == "package_identifier":
-                    return _text(part) or None
-    return None
+    clause = next((c for c in root.children if c.type == "package_clause"), None)
+    if clause is None:
+        return None
+    ident = next((p for p in named(clause) if p.type == "package_identifier"), None)
+    return _text(ident) or None

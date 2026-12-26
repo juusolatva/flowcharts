@@ -1,5 +1,7 @@
 import textwrap
 
+import pytest
+
 from pyflowcharts.frontends.go.discovery import find_functions
 from pyflowcharts.frontends.go.source import Source
 from pyflowcharts.frontends.go.validate import OUTSIDE, Validation, validate
@@ -47,26 +49,19 @@ def test_broken_method_skipped_by_qualname():
     assert v.outside is None
 
 
-def test_top_level_error_outside_functions():
-    v = check("""
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        "var = = 1",
+        "func { }",
+    ],
+)
+def test_outside_errors_without_affecting_valid_functions(snippet: str):
+    v = check(f"""
         package main
 
-        var = = 1
-        func good() { work() }
-    """)
-    assert v.skipped == {}
-    assert v.outside is not None
-    assert v.outside.line == 4
-    assert v.outside.qualname is None
-    assert v.outside.message == OUTSIDE
-
-
-def test_unrecoverable_header_reported_as_outside():
-    v = check("""
-        package main
-
-        func { }
-        func good() {}
+        {snippet}
+        func good() {{ work() }}
     """)
     assert v.skipped == {}
     assert v.outside is not None
