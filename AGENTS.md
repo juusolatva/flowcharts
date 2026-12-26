@@ -4,7 +4,7 @@ Instructions for AI coding agents (and humans) working in this repository.
 
 ## Project
 
-`flowcharts` is a CLI (`pyflowcharts`) that turns each function in Python source files or directories into a control-flow flowchart, plus a module-level chart for files whose top level does work, and draws one call graph per run. It outputs JSON, DOT, SVG, PNG and Mermaid, and a Qt desktop app (`desktop/`) shows the same charts and updates as files change. The JSON is the stable, machine-readable format.
+`flowcharts` is a CLI (`pyflowcharts`) that turns each function in Python or Go source files or directories into a control-flow flowchart, plus a module-level chart for Python files whose top level does work, and draws one call graph per run. It outputs JSON, DOT, SVG, PNG and Mermaid, and a Qt desktop app (`desktop/`) shows the same charts and updates as files change. The JSON is the stable, machine-readable format.
 
 When behaviour is unclear, the README and the tests describe the intended behaviour. If the code and the documentation disagree, raise it rather than silently picking one.
 
@@ -33,8 +33,8 @@ SVG/PNG output needs the system Graphviz `dot` binary (`sudo apt install graphvi
 ```
 source file ──► Frontend (per language) ──► cfg (shared engine) ──► IR (Document) ──► Backends
                  frontends/python/           cfg/model.py            ir.py             serialize.py (json)
-                 (tree-sitter adapter)       cfg/builder.py                            backends/dot.py (dot/svg/png)
-                                             cfg/finally_.py                           backends/mermaid.py
+                 frontends/go/               cfg/builder.py                            backends/dot.py (dot/svg/png)
+                 (tree-sitter adapters)      cfg/finally_.py                           backends/mermaid.py
                                                                                        backends/callgraph.py
 ```
 
@@ -42,10 +42,10 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 
 - `src/pyflowcharts/ir.py`: language-neutral dataclasses (`Document`, `Chart`, `FunctionChart`, `Node`, `Edge`, `Call`, `CallRef`, …). This is the contract between frontends and backends.
 - `src/pyflowcharts/cfg/`: the language-neutral statement model (`Step`, `Branch`, `Loop`, `Try`, …) and the chart builder (frontier walk, node IDs, reveal rule, `finally` copies). Frontends produce the model; the builder produces nodes and edges.
-- `src/pyflowcharts/frontends/`: the `Frontend` protocol (`parse(source, path, options, key=None) -> ParseResult`, a document plus warnings and `source_text`, the decoded text the frontend charted, so nothing else decodes bytes; `key` is the output key the module name comes from) and an extension-based registry. `python/` is the only frontend: it parses with tree-sitter, validates each function with `ast.parse`, and converts statements into the model. Functions with syntax errors are skipped with a warning. `python/module.py` decides whether a file's top level does work and builds its module chart. `python/calls.py` finds each statement's calls and their candidate targets (scopes and imports), with the import tables in `python/imports.py`. `python/statements.py` converts statements, using node queries from `python/nodes.py` and the match-pattern check in `python/patterns.py`.
-- `src/pyflowcharts/calls.py`: the language-neutral linker; sets each call's `target` against all documents of the run.
+- `src/pyflowcharts/frontends/`: the `Frontend` protocol (`parse(source, path, options, key=None) -> ParseResult`, a document plus warnings and `source_text`, the decoded text the frontend charted, so nothing else decodes bytes; `key` is the output key the module name comes from) and an extension-based registry. `python/` parses with `tree-sitter-python`, validates each function with `ast.parse`, and converts statements into the model. Functions with syntax errors are skipped with a warning. `python/module.py` decides whether a file's top level does work and builds its module chart. `python/calls.py` finds each statement's calls and their candidate targets (scopes and imports), with the import tables in `python/imports.py`. `python/statements.py` converts statements, using node queries from `python/nodes.py` and the match-pattern check in `python/patterns.py`. `go/` parses `.go` files with `tree-sitter-go`: `source.py` handles UTF-8/BOM decoding, label text and locations; `discovery.py` finds functions, methods, receivers, generics, parameters, returns and package names; `validate.py` reports tree-sitter `ERROR`/`MISSING` diagnostics; `nodes.py` holds AST queries and shadowed built-in tracking; `statements.py` converts Go statements (`if`, `for`, `range`, `switch`, type `switch`, `select`, labels, `fallthrough`, `defer`, `go`, `panic`, `goto`); `imports.py` parses Go imports and builds suffix candidates; `calls.py` derives package module names and resolves calls; `frontend.py` ties them together.
+- `src/pyflowcharts/calls.py`: the language-neutral linker; sets each call's `target` against unique `(module_name, qualname)` pairs across all documents of the run (so multi-file packages link cleanly while duplicate pairs fail safe).
 - `src/pyflowcharts/backends/`: renderers that depend only on the IR. `callgraph.py` draws the run's call graph. `dot_runner.py` runs Graphviz `dot` with a time limit, for the CLI's pictures and the desktop layout.
-- `src/pyflowcharts/inputs.py`: expands path arguments (directory walk, `--exclude`), deduplicates them, assigns each file its output key and checks for output collisions.
+- `src/pyflowcharts/inputs.py`: expands path arguments (directory walk skipping `__pycache__` and `vendor`, `--exclude`), deduplicates them, assigns each file its output key and checks for output collisions.
 - `src/pyflowcharts/output.py`: writes each document under its output key in the selected formats, and the call graph as `OUTDIR/callgraph.<ext>`.
 - `src/pyflowcharts/pipeline.py`: `parse_all` parses and links the inputs of a run; shared by the CLI and the desktop worker. It prints nothing.
 - `src/pyflowcharts/cli_options.py`: the chart options, their validators and the exit codes; the desktop worker reuses its `--exclude` check.
@@ -56,8 +56,8 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 ## Rules
 
 **Layering**
-- Backends, the linker and the CLI must not import `ast`, tree-sitter or anything from `frontends/python/`. Language-specific logic lives only in its frontend.
-- `src/pyflowcharts/desktop/` (the Python worker), `pipeline.py` and `cli_options.py` follow the same rule as the CLI: no `ast`, tree-sitter or `frontends/python/`.
+- Backends, the linker and the CLI must not import `ast`, tree-sitter or anything from `frontends/python/` or `frontends/go/`. Language-specific logic lives only in its frontend.
+- `src/pyflowcharts/desktop/` (the Python worker), `pipeline.py` and `cli_options.py` follow the same rule as the CLI: no `ast`, tree-sitter or anything from `frontends/python/` or `frontends/go/`.
 - `cfg/` must not import tree-sitter or anything from `frontends/`. It knows nothing about Python.
 - Adding a language means adding a frontend module that produces `cfg.model` statements and registering its extensions. No backend or `cfg/` changes should be needed.
 
@@ -69,7 +69,7 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 
 **Code style**
 - Python ≥ 3.12, full type hints, and `match` statements for AST dispatch.
-- For Python, stay within the standard library plus `graphviz`, `tree-sitter` and `tree-sitter-python`. Ask before adding a runtime dependency. Pin new dependency versions released at least two weeks earlier; `tree-sitter` 0.26.0 is excluded (it corrupts node positions and segfaults). Dependabot proposes dependency and action updates weekly with the same two-week cooldown (`.github/dependabot.yml`); CI must pass before one is merged.
+- For Python, stay within the standard library plus `graphviz`, `tree-sitter`, `tree-sitter-python` and `tree-sitter-go`. Ask before adding a runtime dependency. Pin new dependency versions released at least two weeks earlier; `tree-sitter` 0.26.0 is excluded (it corrupts node positions and segfaults). Dependabot proposes dependency and action updates weekly with the same two-week cooldown (`.github/dependabot.yml`); CI must pass before one is merged.
 - Keep modules focused. If a file grows past roughly 300 lines, propose a split.
 
 **Testing**
@@ -93,7 +93,11 @@ After changing code, run `code_health_review` on the changed files. If Code Heal
 - Handlers are assumed to catch whatever reaches them: the uncaught path out of a `try` with handlers is not drawn, and the `try` node itself has no exception edges.
 - Only syntax errors are detected (via `ast.parse`), plus `break`/`continue` outside a loop. Other compiler-only errors (duplicate parameters, `await` outside `async`, …) are charted as written.
 - Class bodies are charted only through their methods.
-- Call resolution is static and best-effort: shadowing by local assignment or `for`/`with`/`except` targets, inheritance, decorators that replace functions, `getattr` and other dynamic calls, star imports, `global`/`nonlocal` rebinding, and calls through instance attributes other than `self.m`/`cls.m` are not handled.
+- Call resolution is static and best-effort: in Python, shadowing by local assignment or `for`/`with`/`except` targets, inheritance, decorators that replace functions, `getattr` and other dynamic calls, star imports, `global`/`nonlocal` rebinding, and calls through instance attributes other than `self.m`/`cls.m` are not handled. In Go, interface dispatch, embedded-struct method promotion, dot imports, `go.mod` parsing, and calls through arbitrary local variables or struct fields are not handled.
+- Go `defer` statements are charted as a `Step` where written (with their calls linked in the call graph), rather than duplicating deferred bodies onto every `return`/`panic` path.
+- Go `goto` statements are charted as a `Step` (the shared CFG engine models structured control flow).
+- Go anonymous `func` literals are not charted as separate `FunctionChart`s (consistent with Python `lambda`).
+- Go syntax validation uses tree-sitter `ERROR`/`MISSING` nodes (Go has no Python-stdlib equivalent of `ast.parse`).
 - Files spelled two ways: module names from paths are NFC-normalized, so a decomposed `café.py` on macOS matches `import café`. On Linux, `café.py` precomposed and decomposed can sit side by side; both get the module name `café`, and `calls.link` leaves calls to it unlinked as ambiguous, although only the precomposed file is importable. A tie-break by exact spelling would need a flag on `Document`, so a `SCHEMA_VERSION` bump and a matching change in the desktop app's schema check, which is not worth it for a case that fails safe (nothing is linked wrongly).
 
 ## Potential future fixes

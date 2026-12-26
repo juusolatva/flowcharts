@@ -7,7 +7,7 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-blue)](https://www.python.org/downloads/)
 
-`pyflowcharts` reads Python source files (or whole directories of them) and draws a **control-flow flowchart for every function**: branches, loops, `try`/`except`/`finally`, `match`, `with`, returns and raises. The start node shows the function's parameters, return nodes show the returned value, and variable assignments can optionally be shown too. A file whose top level does work, such as a script with an `if __name__ == "__main__":` block, also gets a module-level chart. Each run also draws a **call graph** of the charted functions, clustered by file. Charts are written as SVG/PNG images, DOT, Mermaid, and JSON, or browsed in a desktop app that updates as you edit (see [Desktop app](#desktop-app-preview)).
+`pyflowcharts` reads Python (`.py`) and Go (`.go`) source files (or whole directories of them) and draws a **control-flow flowchart for every function**: branches, loops, `try`/`except`/`finally`, `match`, `with`, `switch`/type `switch`, `select`, `defer`, `go`, `fallthrough`, returns, raises and panics. The start node shows the function's parameters, return nodes show the returned value, and variable assignments can optionally be shown too. A Python file whose top level does work, such as a script with an `if __name__ == "__main__":` block, also gets a module-level chart (Go has no arbitrary top-level executable statements; `init()` functions are charted as functions). Each run also draws a **call graph** of the charted functions, clustered by file. Charts are written as SVG/PNG images, DOT, Mermaid, and JSON, or browsed in a desktop app that updates as you edit (see [Desktop app](#desktop-app-preview)).
 
 The JSON output (schema version 3) is the stable, machine-readable format. It holds the full graph, source locations and every call with its resolved target, and is meant for other tools.
 
@@ -39,6 +39,7 @@ uv run pyflowcharts mymodule.py --variables         # also show plain assignment
 uv run pyflowcharts mymodule.py --function load Inventory.find   # only some functions
 uv run pyflowcharts a.py b.py -o docs/charts --max-label 40
 uv run pyflowcharts src/ --exclude tests 'migrations/'   # a whole tree, skipping some names
+uv run pyflowcharts cmd/ internal/ --exclude '*_test.go' # Go packages, skipping test files
 uv run pyflowcharts script.py --function '<module>'      # only the module-level chart
 uv run pyflowcharts src/ --no-module                     # functions only
 ```
@@ -48,7 +49,7 @@ uv run pyflowcharts src/ --no-module                     # functions only
 | `-o, --output OUTDIR` | Output directory (default `flowcharts`) |
 | `-f, --format FORMAT ...` | Any of `json dot svg png mermaid` (default `svg json`) |
 | `--variables` | Show assignments without calls (assignments containing a call are always shown, and so are assignments in a block that would otherwise be empty) |
-| `--no-parameters` | Start node shows `def name(...)` instead of the full signature |
+| `--no-parameters` | Start node shows `def name(...)` / `func name(...)` instead of the full signature |
 | `--no-returns` | Return nodes show `return` without the value |
 | `--no-module` | Never draw module-level charts |
 | `--no-call-graph` | Do not write the run's call graph picture (the JSON still records calls) |
@@ -59,7 +60,7 @@ uv run pyflowcharts src/ --no-module                     # functions only
 
 Put the input paths **before** options that take several values (`-f`, `--function`, `--exclude`).
 
-A directory is walked recursively. Only files with a supported extension (`.py`) are charted; hidden files and directories, `__pycache__` and directory symlinks are skipped.
+A directory is walked recursively. Only files with a supported extension (`.py`, `.go`) are charted; hidden files and directories, `__pycache__`, `vendor` and directory symlinks are skipped.
 
 ### Module-level charts
 
@@ -78,21 +79,23 @@ OUTDIR/
     └── Inventory.size@L25.svg # later duplicates (e.g. property setters) get @L<line>
 ```
 
-Files found by walking a directory keep their path relative to it: `pyflowcharts src/` writes `src/pkg/io/load.py` to `OUTDIR/pkg/io/load.json`, `load.svg` and `load/`. Two inputs whose outputs would overlap (the same relative path, or `pkg/mod.py` beside a `pkg/mod/` package) are an error before anything is written, and so is a file whose output would be `callgraph` (rename it, or pass `--no-call-graph`). Names are compared without regard to case, so `A.py` beside `a.py`, or `CallGraph.py`, is refused too: case-insensitive file systems such as the macOS and Windows defaults would overwrite one output with the other. Functions in one file whose names differ only in case (`Foo` and `foo`) give a warning, because their files overwrite each other on case-insensitive file systems such as the macOS and Windows defaults; the exit code is not affected.
+Files found by walking a directory keep their path relative to it: `pyflowcharts src/` writes `src/pkg/io/load.py` to `OUTDIR/pkg/io/load.json`, `load.svg` and `load/`. Two inputs whose outputs would overlap (the same relative path, `foo.py` beside `foo.go`, or `pkg/mod.py` beside a `pkg/mod/` package) are an error before anything is written, and so is a file whose output would be `callgraph` (rename it, or pass `--no-call-graph`). Names are compared without regard to case, so `A.py` beside `a.py`, or `CallGraph.py`, is refused too: case-insensitive file systems such as the macOS and Windows defaults would overwrite one output with the other. Functions in one file whose names differ only in case (`Foo` and `foo`) give a warning, because their files overwrite each other on case-insensitive file systems such as the macOS and Windows defaults; the exit code is not affected.
 
 The output tree is never written through a link, since a checkout can ship its own `flowcharts/`. If `OUTDIR` or a directory below it is a symbolic link (or a Windows junction), nothing is written there and the run exits with an error; pass the link's real path with `-o` to write there anyway. Each output file is written to a new temporary file and then moved into place, so an existing link or hard link at that name is replaced, not followed, and a failed write leaves the previous file intact. A file named on the command line whose output name would be `.` or `..` (on Python 3.12 and 3.13, `..py` and `...py`) is an error; rename it.
 
 File names are taken as they are, including ones that are not valid UTF-8 or that contain newlines or control characters (possible on Linux and macOS). The JSON `source` field writes undecodable bytes as `\udcff`-style escapes, so reading the JSON back gives the original name. Chart labels and messages show such bytes as `\xff` and other characters that are not printable as escapes such as `\n` or `\x1b`, so a file name cannot break a line or send control sequences to the terminal. A file whose declared encoding decodes to text that is not valid Unicode (for example a lone surrogate from `raw_unicode_escape`) is reported as unreadable, and the rest of the run continues.
 
-Methods are named `Class.method` and nested functions `outer.inner`.
+Python methods are named `Class.method` and nested functions `outer.inner`. Go methods are named `Receiver.Method` (stripping `*` and generic type parameters), and duplicate definitions such as multiple `init()` functions in one file get `@L<line>` suffixes (`init`, `init@L25`).
 
 ### Call graphs
 
 Every chart's JSON lists its calls: the node each call is written in, the callee text, the candidate targets, and the `target` chart in this run when one matches. `OUTDIR/callgraph.<ext>` draws one node per chart and one edge per caller/callee pair, clustered by file. With `--function`, it shows only the selected charts.
 
-Calls are resolved statically: names defined in the file (innermost function scope first), `self.method()` and `cls.method()` inside a class, `Class.method()`, and `import` / `from … import` (absolute and relative) into other files of the same run. Module names come from the walked paths, so walk the import root: `pyflowcharts src/` (not `src/mypkg/`) for a `src` layout.
+Calls are resolved statically. For **Python**, this covers names defined in the file (innermost function scope first), `self.method()` and `cls.method()` inside a class, `Class.method()`, and `import` / `from … import` (absolute and relative) into other files of the same run. Module names come from the walked paths, so walk the import root: `pyflowcharts src/` (not `src/mypkg/`) for a `src` layout.
 
-A parameter named like a function hides it, as in Python. Not resolved: shadowing by local assignment or `for`/`with`/`except` targets, inheritance, decorators that replace functions, `getattr` and other dynamic calls, star imports, `global`/`nonlocal` rebinding, and calls through instance attributes other than `self.method`/`cls.method`. Such calls are still listed, with no target.
+For **Go**, sibling `.go` files in the same directory share one package `module_name` (external `*_test` packages are isolated from the package under test), so unqualified calls resolve across files in the same package. Receiver method calls (`r.Method()`), standard and aliased imports (matched by longest path suffix without reading `go.mod`, stripping `/vN` major-version suffixes for default aliases), and generic call instantiations are resolved; parameters and named returns shadow package/import names.
+
+Not resolved in Python: shadowing by local assignment or `for`/`with`/`except` targets, inheritance, decorators that replace functions, `getattr` and other dynamic calls, star imports, `global`/`nonlocal` rebinding, and calls through instance attributes other than `self.method`/`cls.method`. Not resolved in Go: interface dispatch, embedded-struct method promotion, dot imports, and calls through arbitrary local variables or struct fields. Unresolved calls are still listed, with no target.
 
 ### Exit codes
 
@@ -135,14 +138,14 @@ replaceable engine interface.
 
 | Shape | Used for |
 |---|---|
-| oval | start (`def …`) and end |
-| box | statements, `try`, `except …`, `finally`, `with …`, nested `def`/`class` |
-| diamond | `if`, `match` (edges `True`/`False`, `case …`, `no match`) |
-| hexagon | `for`/`while` (edges `next`/`done`, `True`/`False`) |
+| oval | start (`def …`, `func …`) and end |
+| box | statements, `try`, `except …`, `finally`, `with …`, nested `def`/`class`, Go `defer`/`go`/`ch <- v`/`goto` |
+| diamond | `if`, `match`, Go `switch` / type `switch` / `select` (edges `True`/`False`, `case …`, `default`, `no match`) |
+| hexagon | `for`/`while`, Go `for` / `for … range` (edges `next`/`done`, `True`/`False`) |
 | parallelogram | `return` |
-| octagon | `raise` |
+| octagon | `raise`, Go `panic(…)` |
 
-`break`/`continue` inside `try … finally` pass through a copy of the finally body (labelled `finally (break)` / `finally (continue)`) on their way to the loop exit or head.
+`break`/`continue` inside Python `try … finally` pass through a copy of the finally body (labelled `finally (break)` / `finally (continue)`) on their way to the loop exit or head. In Go, `break`/`continue` support labels and `break` inside `switch`/`select` exits that branch; `fallthrough` connects an expression-switch arm directly into the next arm's body.
 
 ### Syntax errors
 
@@ -156,6 +159,10 @@ Each `finally` body is drawn once for every way out of its `try`, so cleanup nes
 
 - Handlers are assumed to catch whatever reaches them, so the uncaught path out of a `try` that has handlers is not drawn.
 - Class bodies are charted only through their methods.
+- Go `defer` statements are charted as process steps where written (with their calls recorded in the call graph), rather than duplicating deferred bodies onto every `return` / `panic` exit.
+- Go `goto` statements are charted as process steps (the CFG engine models structured control flow).
+- Go anonymous `func` literals are not charted as separate function charts (consistent with Python `lambda`).
+- Go syntax validation uses tree-sitter `ERROR`/`MISSING` nodes (Go has no Python-stdlib equivalent of `ast.parse`).
 - Call resolution is static and best-effort (see "Call graphs").
 
 ## Development
@@ -170,7 +177,7 @@ ctest --test-dir build/desktop --output-on-failure   # desktop app tests, after 
 
 [`TESTING.md`](TESTING.md) is the manual test plan for the CLI, the desktop app and the release packages on Linux and Windows.
 
-The architecture is frontend (tree-sitter, Python only for now) → language-neutral CFG engine → IR → backends (JSON, Graphviz, Mermaid). See `AGENTS.md` for the architecture and project rules.
+The architecture is frontend (tree-sitter, Python and Go) → language-neutral CFG engine → IR → backends (JSON, Graphviz, Mermaid). See `AGENTS.md` for the architecture and project rules.
 
 ## License
 

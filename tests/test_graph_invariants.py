@@ -1,13 +1,17 @@
 """Graph invariants over a corpus of nested control-flow shapes (try/finally inside loops etc.)."""
 
 import textwrap
+from pathlib import Path
 
 import pytest
 from conftest import assert_graph_integrity
 
+from pyflowcharts.backends.dot import to_dot
+from pyflowcharts.backends.mermaid import to_mermaid
 from pyflowcharts.frontends.go import GoFrontend
 from pyflowcharts.frontends.python import PythonFrontend
 from pyflowcharts.ir import ChartOptions
+from pyflowcharts.serialize import from_json, to_json
 
 CORPUS = {
     "nested_finally_breaks": """
@@ -184,3 +188,16 @@ def test_go_corpus_graph_integrity(name):
     src = textwrap.dedent(GO_CORPUS[name]).encode()
     for chart in GoFrontend().parse(src, f"{name}.go", ChartOptions()).document.functions:
         assert_graph_integrity(chart)
+
+
+def test_go_sample_fixture_graph_integrity():
+    path = Path(__file__).parent / "fixtures" / "sample.go"
+    result = GoFrontend().parse(path.read_bytes(), str(path), ChartOptions())
+    assert result.warnings == ()
+    doc = result.document
+    assert len(doc.functions) == 8
+    assert from_json(to_json(doc)) == doc
+    for chart in doc.functions:
+        assert_graph_integrity(chart)
+        assert to_dot(chart)
+        assert to_mermaid(chart)
