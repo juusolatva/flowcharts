@@ -24,9 +24,9 @@ Microsoft Visual C++ runtime (Windows package only)
   terms for distributable code.
 
 The analysis engine (engine/, bin/engine/ on Linux)
-  Python, the tree-sitter and tree-sitter-python bindings, the graphviz Python
-  package and the PyInstaller bootloader that starts it. Their licences, in
-  full, are in engine/THIRD-PARTY-NOTICES.txt.
+  Python, the tree-sitter, tree-sitter-python and tree-sitter-go bindings, the
+  graphviz Python package and the PyInstaller bootloader that starts it. Their
+  licences, in full, are in engine/THIRD-PARTY-NOTICES.txt.
 
 Graphviz is not part of this package. Install it separately; it has its own
 licence (https://graphviz.org/license/).

@@ -24,7 +24,7 @@ NAME = "flowcharts-engine"
 # their licences) out of the package.
 EXCLUDED = ("ssl", "_ssl", "hashlib", "_hashlib", "decimal", "_decimal", "_pydecimal")
 # The distributions frozen into the engine; PyInstaller contributes its bootloader.
-PACKAGES = ("tree-sitter", "tree-sitter-python", "graphviz", "pyinstaller")
+PACKAGES = ("tree-sitter", "tree-sitter-go", "tree-sitter-python", "graphviz", "pyinstaller")
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 NATIVE_LIBRARIES = {
     "zlib": "zlib licence, https://zlib.net",
