@@ -19,6 +19,7 @@ from pyflowcharts.cfg.model import (
     Break,
     CallSite,
     Continue,
+    Fallthrough,
     Loop,
     Step,
     Stmt,
@@ -56,9 +57,25 @@ class StrayLoopTransfer(Exception):
 
 
 @dataclass
+class BreakTarget:
+    name: str | None
+    breaks: Frontier  # paths leaving the loop or breakable branch via `break`
+
+
+@dataclass
 class LoopContext:
     loop_id: str
-    breaks: Frontier  # paths leaving the loop via `break`
+    name: str | None
+
+
+@dataclass
+class FallthroughContext:
+    has_next: bool
+    loop_depth: int
+    incoming: Frontier  # paths leaving the current arm via `fallthrough`
+
+    def accepts(self, loop_depth: int) -> bool:
+        return self.has_next and self.loop_depth == loop_depth
 
 
 def build_chart(
@@ -84,7 +101,9 @@ class ChartBuilder:
         self.edges: list[Edge] = []
         self.calls: list[Call] = []
         self.end_id = f"{qualname}#end"
+        self.break_targets: list[BreakTarget] = []
         self.loops: list[LoopContext] = []
+        self.fallthroughs: list[FallthroughContext] = []
         self.pending: list[FinallyContext] = []
         self.scopes: list[ExceptionScope] = []  # innermost last; nodes raise into scopes[-1]
         self.copy_suffix = ""
@@ -130,11 +149,14 @@ class ChartBuilder:
                 return self._branch(stmt, frontier)
             case Loop():
                 return self._loop(stmt, frontier)
-            case Break(loc=loc):
-                self.route_break(frontier, loc)
+            case Break(loc=loc, target=target):
+                self.route_break(frontier, loc, target)
                 return []
-            case Continue(loc=loc):
-                self.route_continue(frontier, loc)
+            case Continue(loc=loc, target=target):
+                self.route_continue(frontier, loc, target)
+                return []
+            case Fallthrough(loc=loc):
+                self.route_fallthrough(frontier, loc)
                 return []
             case Try():
                 return emit_try(self, stmt, frontier)
@@ -143,42 +165,82 @@ class ChartBuilder:
     def _branch(self, stmt: Branch, frontier: Frontier) -> Frontier:
         node_id = self.add_node(stmt.loc, NodeKind.DECISION, stmt.label, calls=stmt.calls)
         self.connect(frontier, node_id)
-        out: Frontier = []
-        for arm in stmt.arms:
-            out += self.block(arm.body, [(node_id, self.label(arm.edge_label))])
+        if stmt.breakable:
+            out = self._breakable_branch(node_id, stmt)
+        else:
+            out = [
+                edge
+                for arm in stmt.arms
+                for edge in self.block(arm.body, [(node_id, self.label(arm.edge_label))])
+            ]
         if stmt.default is not None:
             out.append((node_id, stmt.default))
         return out
 
+    def _breakable_branch(self, node_id: str, stmt: Branch) -> Frontier:
+        break_target = BreakTarget(stmt.name, [])
+        self.break_targets.append(break_target)
+        out: Frontier = []
+        carried: Frontier = []
+        try:
+            for i, arm in enumerate(stmt.arms):
+                entry: Frontier = [(node_id, self.label(arm.edge_label)), *carried]
+                ctx = FallthroughContext(i + 1 < len(stmt.arms), len(self.loops), [])
+                self.fallthroughs.append(ctx)
+                try:
+                    out += self.block(arm.body, entry)
+                finally:
+                    self.fallthroughs.pop()
+                carried = ctx.incoming
+        finally:
+            self.break_targets.pop()
+        return out + break_target.breaks
+
     def _loop(self, stmt: Loop, frontier: Frontier) -> Frontier:
         node_id = self.add_node(stmt.loc, NodeKind.LOOP, stmt.label, calls=stmt.calls)
         self.connect(frontier, node_id)
-        context = LoopContext(node_id, [])
-        self.loops.append(context)
+        break_target = BreakTarget(stmt.name, [])
+        self.break_targets.append(break_target)
+        self.loops.append(LoopContext(node_id, stmt.name))
         try:
             body_end = self.block(stmt.body, [(node_id, stmt.enter)])
         finally:
             self.loops.pop()
+            self.break_targets.pop()
         self.connect(body_end, node_id)
         out: Frontier = [(node_id, stmt.exit)] if stmt.exit is not None else []
         out = self.block(stmt.orelse, out)
-        return out + context.breaks
+        return out + break_target.breaks
 
-    def route_break(self, frontier: Frontier, loc: SourceLocation) -> None:
-        if not self.loops:
+    def route_break(
+        self, frontier: Frontier, loc: SourceLocation, target: str | None = None
+    ) -> None:
+        idx = _find_target(self.break_targets, target)
+        if idx is None:
             raise StrayLoopTransfer("break", loc)
-        if (pending := self._pending_finally()) is not None:
-            pending.breaks.extend(frontier)
+        if self.pending and self.pending[-1].break_depth > idx:
+            self.pending[-1].breaks.setdefault(target, []).extend(frontier)
         else:
-            self.loops[-1].breaks.extend(frontier)
+            self.break_targets[idx].breaks.extend(frontier)
 
-    def route_continue(self, frontier: Frontier, loc: SourceLocation) -> None:
-        if not self.loops:
+    def route_continue(
+        self, frontier: Frontier, loc: SourceLocation, target: str | None = None
+    ) -> None:
+        idx = _find_target(self.loops, target)
+        if idx is None:
             raise StrayLoopTransfer("continue", loc)
-        if (pending := self._pending_finally()) is not None:
-            pending.continues.extend(frontier)
+        if self.pending and self.pending[-1].loop_depth > idx:
+            self.pending[-1].continues.setdefault(target, []).extend(frontier)
         else:
-            self.connect(frontier, self.loops[-1].loop_id)
+            self.connect(frontier, self.loops[idx].loop_id)
+
+    def route_fallthrough(self, frontier: Frontier, loc: SourceLocation) -> None:
+        if not self.fallthroughs:
+            raise StrayLoopTransfer("fallthrough", loc)
+        target = self.fallthroughs[-1]
+        if not target.accepts(len(self.loops)):
+            raise StrayLoopTransfer("fallthrough", loc)
+        target.incoming.extend(frontier)
 
     def route_return(self, frontier: Frontier) -> None:
         """A ``return`` runs every pending ``finally`` body (at any loop depth) on its
@@ -196,12 +258,6 @@ class ChartBuilder:
             self.scopes[-1].propagate(self, frontier)
         else:
             self.connect(frontier, self.end_id)
-
-    def _pending_finally(self) -> FinallyContext | None:
-        """The ``try … finally`` a loop transfer must pass through, if it is inside the loop."""
-        if self.pending and self.pending[-1].loop_depth == len(self.loops):
-            return self.pending[-1]
-        return None
 
     @contextmanager
     def exception_scope(self, scope: ExceptionScope | None) -> Iterator[None]:
@@ -251,3 +307,13 @@ class ChartBuilder:
 
     def label(self, text: str) -> str:
         return shorten(text, self.options.max_label_length)
+
+
+def _find_target(stack: list[BreakTarget] | list[LoopContext], target: str | None) -> int | None:
+    """Index of the innermost matching target in ``stack``, or ``None``."""
+    if target is None:
+        return len(stack) - 1 if stack else None
+    for i in range(len(stack) - 1, -1, -1):
+        if stack[i].name == target:
+            return i
+    return None

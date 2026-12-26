@@ -45,18 +45,25 @@ class Arm:
 @dataclass(frozen=True)
 class Branch:
     """A decision node. ``default`` is an extra edge label that falls through to the next
-    statement without a body (e.g. ``False`` for an ``if`` without ``else``)."""
+    statement without a body (e.g. ``False`` for an ``if`` without ``else``).
+
+    ``breakable=True`` marks a branch that ``break`` can exit (such as ``switch`` or
+    ``select``); ``name`` is an optional label for targeted ``break``.
+    """
 
     label: str
     loc: SourceLocation
     arms: tuple[Arm, ...]
     default: str | None
     calls: tuple[CallSite, ...] = ()
+    breakable: bool = False
+    name: str | None = None
 
 
 @dataclass(frozen=True)
 class Loop:
-    """``exit=None`` means only ``break`` leaves the loop."""
+    """``exit=None`` means only ``break`` leaves the loop. ``name`` is an optional label for
+    targeted ``break``/``continue``."""
 
     label: str
     loc: SourceLocation
@@ -65,6 +72,7 @@ class Loop:
     body: Block
     orelse: Block
     calls: tuple[CallSite, ...] = ()
+    name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -99,11 +107,20 @@ class Terminal:
 @dataclass(frozen=True)
 class Break:
     loc: SourceLocation
+    target: str | None = None
 
 
 @dataclass(frozen=True)
 class Continue:
     loc: SourceLocation
+    target: str | None = None
 
 
-type Stmt = Step | Branch | Loop | Try | Terminal | Break | Continue
+@dataclass(frozen=True)
+class Fallthrough:
+    """Transfers control from one arm of a breakable ``Branch`` into the next arm's body."""
+
+    loc: SourceLocation
+
+
+type Stmt = Step | Branch | Loop | Try | Terminal | Break | Continue | Fallthrough
