@@ -235,8 +235,9 @@ def test_fallthrough_from_empty_arm():
 
 
 def test_stray_fallthrough_raises():
+    stray = (Fallthrough(at(2)),)
     with pytest.raises(StrayLoopTransfer) as e:
-        chart((Fallthrough(at(2)),))
+        chart(stray)
     assert (e.value.kind, e.value.loc) == ("fallthrough", at(2))
 
     # Last arm of a switch cannot fall through.
@@ -372,3 +373,84 @@ def test_break_inside_try_finally_in_breakable_branch():
         ("finally (break)", "cleanup()", None),
         ("cleanup()", "after()", None),
     } <= f
+
+
+def test_fallthrough_runs_intervening_finally():
+    switch = Branch(
+        "switch x",
+        at(2),
+        (
+            Arm(
+                "case 1",
+                (
+                    try_finally(
+                        3, (Step("a()", at(4)), Fallthrough(at(5))), (Step("cleanup()", at(6)),)
+                    ),
+                ),
+            ),
+            Arm("case 2", (Step("b()", at(7)),)),
+        ),
+        None,
+        breakable=True,
+    )
+    c = chart((switch, Step("after()", at(8))))
+    assert_graph_integrity(c)
+    f = flow(c)
+    assert {
+        ("a()", "finally (fallthrough)", None),
+        ("finally (fallthrough)", "cleanup()", None),
+        ("cleanup()", "b()", None),
+        ("b()", "after()", None),
+    } <= f
+    assert ("a()", "b()", None) not in f
+    assert "f#L3C4~finally~fallthrough@L3C4" in {n.id for n in c.nodes}
+
+
+def test_finally_break_overrides_fallthrough():
+    switch = Branch(
+        "switch x",
+        at(2),
+        (
+            Arm("case 1", (try_finally(3, (Fallthrough(at(4)),), (Break(at(5)),)),)),
+            Arm("case 2", (Step("b()", at(6)),)),
+        ),
+        None,
+        breakable=True,
+    )
+    c = chart((switch, Step("after()", at(7))))
+    assert_graph_integrity(c)
+    f = flow(c)
+    assert ("finally (fallthrough)", "after()", None) in f
+    assert ("finally (fallthrough)", "b()", None) not in f
+
+
+def test_fallthrough_inside_switch_inside_try_does_not_run_outer_finally():
+    switch = Branch(
+        "switch x",
+        at(3),
+        (
+            Arm("case 1", (Step("a()", at(4)), Fallthrough(at(5)))),
+            Arm("case 2", (Step("b()", at(6)),)),
+        ),
+        None,
+        breakable=True,
+    )
+    c = chart((try_finally(2, (switch,), (Step("cleanup()", at(7)),)),))
+    assert_graph_integrity(c)
+    f = flow(c)
+    assert ("a()", "b()", None) in f
+    assert ("b()", "finally", None) in f
+    assert "finally (fallthrough)" not in {n.label for n in c.nodes}
+
+
+def test_stray_fallthrough_inside_try_reports_fallthrough_line():
+    switch = Branch(
+        "switch x",
+        at(2),
+        (Arm("case 1", (try_finally(3, (Fallthrough(at(4)),), (Step("cleanup()", at(5)),)),)),),
+        None,
+        breakable=True,
+    )
+    with pytest.raises(StrayLoopTransfer) as e:
+        chart((switch,))
+    assert (e.value.kind, e.value.loc) == ("fallthrough", at(4))

@@ -240,7 +240,10 @@ class ChartBuilder:
         target = self.fallthroughs[-1]
         if not target.accepts(len(self.loops)):
             raise StrayLoopTransfer("fallthrough", loc)
-        target.incoming.extend(frontier)
+        if self.pending and self.pending[-1].fallthrough_depth == len(self.fallthroughs):
+            self.pending[-1].fallthroughs.extend(frontier)
+        else:
+            target.incoming.extend(frontier)
 
     def route_return(self, frontier: Frontier) -> None:
         """A ``return`` runs every pending ``finally`` body (at any loop depth) on its

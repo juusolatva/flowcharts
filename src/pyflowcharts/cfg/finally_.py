@@ -56,9 +56,11 @@ class ExceptionScope:
 class FinallyContext:
     break_depth: int  # len(builder.break_targets) when the `try` began
     loop_depth: int  # len(builder.loops) when the `try` began
+    fallthrough_depth: int  # len(builder.fallthroughs) when the `try` began
     # Paths that must run the finally body first, one copy of it per kind/target.
     breaks: dict[str | None, Frontier] = field(default_factory=dict)
     continues: dict[str | None, Frontier] = field(default_factory=dict)
+    fallthroughs: Frontier = field(default_factory=list)
     returns: Frontier = field(default_factory=list)
     exceptions: Frontier = field(default_factory=list)
 
@@ -66,7 +68,9 @@ class FinallyContext:
 def emit_try(builder: ChartBuilder, stmt: Try, frontier: Frontier) -> Frontier:
     try_id = builder.add_node(stmt.loc, NodeKind.PROCESS, "try")
     builder.connect(frontier, try_id)
-    context = FinallyContext(len(builder.break_targets), len(builder.loops))
+    context = FinallyContext(
+        len(builder.break_targets), len(builder.loops), len(builder.fallthroughs)
+    )
     has_finally = stmt.finalbody is not None
     if has_finally:
         builder.pending.append(context)
@@ -144,6 +148,12 @@ def _transfer_routes(
     return [
         *breaks,
         *continues,
+        (
+            "fallthrough",
+            "finally (fallthrough)",
+            context.fallthroughs,
+            partial(builder.route_fallthrough, loc=stmt.loc),
+        ),
         ("return", "finally (return)", context.returns, builder.route_return),
         ("exception", "finally (exception)", context.exceptions, builder.route_exception),
     ]
