@@ -3,8 +3,8 @@
 import pytest
 from conftest import assert_graph_integrity, flow
 
-from pyflowcharts.cfg.builder import StrayLoopTransfer, build_chart
-from pyflowcharts.cfg.model import (
+from flowcharts.cfg.builder import StrayLoopTransfer, build_chart
+from flowcharts.cfg.model import (
     Arm,
     Block,
     Branch,
@@ -15,7 +15,7 @@ from pyflowcharts.cfg.model import (
     Step,
     Try,
 )
-from pyflowcharts.ir import ChartOptions, FunctionChart, SourceLocation
+from flowcharts.ir import ChartOptions, FunctionChart, SourceLocation
 
 LOC = SourceLocation(1, 0, 1, 10)
 

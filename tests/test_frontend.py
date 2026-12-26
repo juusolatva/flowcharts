@@ -4,16 +4,16 @@ from pathlib import Path
 import pytest
 from conftest import chart_of, flow
 
-from pyflowcharts.frontends import (
+from flowcharts.frontends import (
     SourceError,
     UnsupportedLanguageError,
     frontend_for_path,
     supported_extensions,
 )
-from pyflowcharts.frontends.base import Diagnostic, ParseResult
-from pyflowcharts.frontends.go import GoFrontend
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import ChartOptions, NodeKind, Parameter, ParamKind
+from flowcharts.frontends.base import Diagnostic, ParseResult
+from flowcharts.frontends.go import GoFrontend
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import ChartOptions, NodeKind, Parameter, ParamKind
 
 
 def test_sequential_body_and_implicit_end():

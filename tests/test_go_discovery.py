@@ -1,8 +1,8 @@
 import textwrap
 
-from pyflowcharts.frontends.go.discovery import find_functions, package_name, parameters, returns
-from pyflowcharts.frontends.go.source import Source
-from pyflowcharts.ir import Parameter, ParamKind
+from flowcharts.frontends.go.discovery import find_functions, package_name, parameters, returns
+from flowcharts.frontends.go.source import Source
+from flowcharts.ir import Parameter, ParamKind
 
 
 def found(text: str):

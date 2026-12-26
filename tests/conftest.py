@@ -1,7 +1,7 @@
 import textwrap
 
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import Chart, ChartOptions, FunctionChart
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import Chart, ChartOptions, FunctionChart
 
 
 def chart_of(src: str, qualname: str = "f", **opts) -> FunctionChart:

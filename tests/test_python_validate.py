@@ -4,9 +4,9 @@ import time
 
 import pytest
 
-from pyflowcharts.frontends.python.discovery import find_functions
-from pyflowcharts.frontends.python.source import Source
-from pyflowcharts.frontends.python.validate import Validation, validate
+from flowcharts.frontends.python.discovery import find_functions
+from flowcharts.frontends.python.source import Source
+from flowcharts.frontends.python.validate import Validation, validate
 
 
 def check(text: str) -> Validation:

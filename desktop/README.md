@@ -2,7 +2,7 @@
 
 A C++17 / Qt 6 Widgets application for Linux and Windows. The GUI is native: no browser,
 WebView, JavaScript, HTTP server or listening port. It replaces the browser explorer
-(`pyflowcharts explore`), which has been removed.
+(`flowcharts explore`), which has been removed.
 
 The analysis engine is **still Python**. It runs in a persistent subprocess, outside the UI
 thread. A separately versioned JSON-lines protocol lets a future C++ engine replace that
@@ -69,7 +69,7 @@ Use repeated `--engine-argument=value` options for arguments (including values b
 `-`). The executable must implement desktop protocol v2; this is the seam for the later C++
 analysis engine, not a requirement to rewrite it now.
 
-The chart flags of the `pyflowcharts` CLI set the starting chart options: `--variables`,
+The chart flags of the `flowcharts` CLI set the starting chart options: `--variables`,
 `--no-parameters`, `--no-returns`, `--no-module`, `--max-label N` and `--exclude GLOB` (repeat
 `--exclude` for several patterns). An invalid value stops the launch with an error, as the CLI does:
 
@@ -179,7 +179,7 @@ engine, then start the app with only the system `PATH` (under `xvfb-run` on a he
 
 ```sh
 FLOWCHARTS_TEST_APP_DIR=/path/to/unpacked/bin ctest --test-dir build/package -R desktop-integration
-uv run --no-sync python desktop/packaging/smoke_test.py /path/to/unpacked/bin/flowcharts-desktop src/pyflowcharts/cli.py
+uv run --no-sync python desktop/packaging/smoke_test.py /path/to/unpacked/bin/flowcharts-desktop src/flowcharts/cli.py
 ```
 
 The package's `README.txt` and `THIRD-PARTY-NOTICES.txt` come from `desktop/packaging/`, with
@@ -224,7 +224,7 @@ than silently omitted.
 - `callspanel.*`: the open chart's callers and callees.
 - `mainwindow.*`, `mainwindow_data.cpp`: application shell and workspace/view coordination.
 - `packaging/`: the release package (CMake rules, engine freeze script, smoke test, notices).
-- `../src/pyflowcharts/desktop/`: temporary Python engine adapter, not analysis-engine changes.
+- `../src/flowcharts/desktop/`: temporary Python engine adapter, not analysis-engine changes.
 
 Qt API references: [Graphics View](https://doc.qt.io/qt-6/graphicsview.html),
 [QProcess](https://doc.qt.io/qt-6/qprocess.html), and

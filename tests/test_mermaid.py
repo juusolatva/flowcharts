@@ -1,6 +1,6 @@
 from conftest import chart_of
 
-from pyflowcharts.backends.mermaid import to_mermaid
+from flowcharts.backends.mermaid import to_mermaid
 
 
 def test_mermaid_structure():

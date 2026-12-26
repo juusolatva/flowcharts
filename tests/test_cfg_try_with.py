@@ -2,8 +2,8 @@ from pathlib import Path
 
 from conftest import chart_of, flow
 
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import ChartOptions, NodeKind
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import ChartOptions, NodeKind
 
 
 def test_try_except_else_finally():

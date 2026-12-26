@@ -5,12 +5,12 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from pyflowcharts.calls import link, resolved_edges
-from pyflowcharts.frontends.go import GoFrontend
-from pyflowcharts.frontends.go.calls import package_module_name
-from pyflowcharts.frontends.go.imports import import_candidates, parse_imports
-from pyflowcharts.frontends.go.source import Source
-from pyflowcharts.ir import CallRef, ChartOptions, Document
+from flowcharts.calls import link, resolved_edges
+from flowcharts.frontends.go import GoFrontend
+from flowcharts.frontends.go.calls import package_module_name
+from flowcharts.frontends.go.imports import import_candidates, parse_imports
+from flowcharts.frontends.go.source import Source
+from flowcharts.ir import CallRef, ChartOptions, Document
 
 
 def parse_go(src: str, key: str | None = None, **opts) -> Document:

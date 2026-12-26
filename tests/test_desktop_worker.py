@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
-from pyflowcharts.desktop import worker
-from pyflowcharts.desktop.worker import Session, serve
-from pyflowcharts.ir import SCHEMA_VERSION
-from pyflowcharts.serialize import from_json
+from flowcharts.desktop import worker
+from flowcharts.desktop.worker import Session, serve
+from flowcharts.ir import SCHEMA_VERSION
+from flowcharts.serialize import from_json
 
 
 def request(session, method, **params):
@@ -123,7 +123,7 @@ def test_unknown_parameters_are_not_silently_accepted(tmp_path, method):
 
 @pytest.mark.parametrize("line", ["x" * 500, "é" * 80])
 def test_oversized_request_is_drained_and_next_request_is_read(monkeypatch, line):
-    from pyflowcharts.desktop import worker
+    from flowcharts.desktop import worker
 
     monkeypatch.setattr(worker, "MAX_REQUEST_BYTES", 128)
     valid = '{"protocol_version":2,"id":2,"method":"refresh"}'
@@ -205,7 +205,7 @@ def test_graph_validates_generation_and_identity(tmp_path, params, code):
 
 
 def test_layout_error_does_not_end_session_or_poison_cache(tmp_path):
-    from pyflowcharts.desktop.layout import LayoutError
+    from flowcharts.desktop.layout import LayoutError
 
     calls = 0
 
@@ -239,7 +239,7 @@ def test_worker_entrypoint_uses_only_protocol_on_stdout():
     # Pytest's pythonpath setting is process-local; CI does not install the project.
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
     result = subprocess.run(
-        [sys.executable, "-m", "pyflowcharts.desktop"],
+        [sys.executable, "-m", "flowcharts.desktop"],
         env=env,
         input='{"protocol_version":2,"id":1,"method":"refresh"}\n',
         capture_output=True,
@@ -265,7 +265,7 @@ def test_worker_rejects_invalid_utf8_and_reads_next_frame(tmp_path, bad_frame):
         ensure_ascii=False,
     ).encode("utf-8")
     result = subprocess.run(
-        [sys.executable, "-m", "pyflowcharts.desktop"],
+        [sys.executable, "-m", "flowcharts.desktop"],
         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
         input=opening + b"\n" + bad_frame + b'{"protocol_version":2,"id":2,"method":"refresh"}\n',
         capture_output=True,
@@ -310,7 +310,7 @@ def test_real_layout_includes_native_drawing_geometry(tmp_path):
     ],
 )
 def test_layout_process_errors_are_actionable(monkeypatch, failure, message):
-    from pyflowcharts.desktop.layout import LayoutError, graphviz_layout
+    from flowcharts.desktop.layout import LayoutError, graphviz_layout
 
     def run(*args, **kwargs):
         assert args[0] == ["custom-dot", "-Tjson"]
@@ -329,7 +329,7 @@ def test_layout_process_errors_are_actionable(monkeypatch, failure, message):
 
 
 def test_missing_graphviz_is_a_layout_error_for_each_request(tmp_path):
-    from pyflowcharts.desktop.layout import graphviz_layout
+    from flowcharts.desktop.layout import graphviz_layout
 
     missing = tmp_path / "no-such-dot"
     session, _, _ = open_file(tmp_path, layout=lambda dot: graphviz_layout(dot, dot=str(missing)))

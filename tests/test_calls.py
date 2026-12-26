@@ -1,9 +1,9 @@
 from dataclasses import replace
 from pathlib import PurePosixPath
 
-from pyflowcharts.calls import link, resolved_edges
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import Call, CallRef, ChartOptions
+from flowcharts.calls import link, resolved_edges
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import Call, CallRef, ChartOptions
 
 
 def parse(src, key):

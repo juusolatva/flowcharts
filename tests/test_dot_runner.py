@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from pyflowcharts.backends.dot_runner import DotFailed, DotNotFound, run_dot
+from flowcharts.backends.dot_runner import DotFailed, DotNotFound, run_dot
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz not installed")
 

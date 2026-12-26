@@ -1,6 +1,6 @@
 from conftest import chart_of, flow
 
-from pyflowcharts.ir import NodeKind
+from flowcharts.ir import NodeKind
 
 
 def test_if_elif_else():

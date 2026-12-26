@@ -3,11 +3,11 @@ import textwrap
 import pytest
 from conftest import flow
 
-from pyflowcharts.cfg.builder import StrayLoopTransfer, build_chart
-from pyflowcharts.frontends.go.discovery import find_functions
-from pyflowcharts.frontends.go.source import Source
-from pyflowcharts.frontends.go.statements import convert_body, signature_label
-from pyflowcharts.ir import ChartOptions, FunctionChart, NodeKind
+from flowcharts.cfg.builder import StrayLoopTransfer, build_chart
+from flowcharts.frontends.go.discovery import find_functions
+from flowcharts.frontends.go.source import Source
+from flowcharts.frontends.go.statements import convert_body, signature_label
+from flowcharts.ir import ChartOptions, FunctionChart, NodeKind
 
 
 def chart(text: str, qualname: str | None = None, **opts) -> FunctionChart:

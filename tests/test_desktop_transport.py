@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from pyflowcharts.desktop.worker import serve
+from flowcharts.desktop.worker import serve
 
 
 def test_deep_json_frame_does_not_stop_following_requests() -> None:
@@ -46,7 +46,7 @@ def test_non_utf8_file_name_survives_open_refresh_and_layout(tmp_path: Path) -> 
     ]
     requests = [opening, {"protocol_version": 2, "id": 2, "method": "refresh"}, *graphs]
     result = subprocess.run(
-        [sys.executable, "-m", "pyflowcharts.desktop"],
+        [sys.executable, "-m", "flowcharts.desktop"],
         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
         input="".join(json.dumps(request) + "\n" for request in requests).encode(),
         capture_output=True,
@@ -68,7 +68,7 @@ def test_non_utf8_file_name_survives_open_refresh_and_layout(tmp_path: Path) -> 
 
 @pytest.mark.parametrize("newline", [b"\n", b""])
 def test_request_of_exactly_the_limit_is_accepted(monkeypatch, newline: bytes) -> None:
-    from pyflowcharts.desktop import worker
+    from flowcharts.desktop import worker
 
     frame = b'{"protocol_version":2,"id":3,"method":"refresh"}'
     monkeypatch.setattr(worker, "MAX_REQUEST_BYTES", len(frame))
@@ -84,7 +84,7 @@ def test_request_of_exactly_the_limit_is_accepted(monkeypatch, newline: bytes) -
 
 
 def test_unexpected_engine_error_is_reported_and_session_continues(tmp_path: Path) -> None:
-    from pyflowcharts.desktop.worker import Session
+    from flowcharts.desktop.worker import Session
 
     (tmp_path / "a.py").write_text("def f():\n    pass\n", encoding="utf-8")
     calls = 0
@@ -113,7 +113,7 @@ def test_unexpected_engine_error_is_reported_and_session_continues(tmp_path: Pat
 
 
 def test_unexpected_engine_error_logs_traceback_to_stderr(tmp_path: Path, capsys) -> None:
-    from pyflowcharts.desktop.worker import Session
+    from flowcharts.desktop.worker import Session
 
     (tmp_path / "a.py").write_text("def f():\n    pass\n", encoding="utf-8")
 

@@ -195,13 +195,13 @@ jobs:
         if: runner.os == 'Linux'
         run: >-
           xvfb-run -a uv run --no-sync python desktop/packaging/smoke_test.py
-          "$APP_EXE" src/pyflowcharts/cli.py
+          "$APP_EXE" src/flowcharts/cli.py
 
       - name: Start the packaged app (Windows)
         if: runner.os == 'Windows'
         run: >-
           uv run --no-sync python desktop/packaging/smoke_test.py
-          "$env:APP_EXE" src/pyflowcharts/cli.py
+          "$env:APP_EXE" src/flowcharts/cli.py
 
       - name: Upload the package
         # v7.0.2

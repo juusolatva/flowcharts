@@ -5,12 +5,12 @@ from pathlib import Path, PurePosixPath
 import pytest
 from conftest import present
 
-from pyflowcharts.backends.dot_runner import DotFailed, DotNotFound
-from pyflowcharts.cli import main
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.inputs import Input
-from pyflowcharts.ir import ChartOptions
-from pyflowcharts.serialize import from_json
+from flowcharts.backends.dot_runner import DotFailed, DotNotFound
+from flowcharts.cli import main
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.inputs import Input
+from flowcharts.ir import ChartOptions
+from flowcharts.serialize import from_json
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz not installed")
 
@@ -115,7 +115,7 @@ def test_missing_graphviz(tmp_path, monkeypatch, capsys):
     def boom(*args, **kwargs):
         raise DotNotFound
 
-    monkeypatch.setattr("pyflowcharts.output.render", boom)
+    monkeypatch.setattr("flowcharts.output.render", boom)
     src = write(tmp_path, "m.py", "def f(): pass\n")
     assert main([str(src), "-o", str(tmp_path / "o"), "-f", "svg", "json"]) == 2
     assert "Graphviz" in capsys.readouterr().err
@@ -126,7 +126,7 @@ def test_failed_render_exits_1_and_writes_the_rest(tmp_path, monkeypatch, capsys
     def boom(*args, **kwargs):
         raise DotFailed("Error: out of memory")
 
-    monkeypatch.setattr("pyflowcharts.output.render", boom)
+    monkeypatch.setattr("flowcharts.output.render", boom)
     src = write(tmp_path, "m.py", "def f(): pass\n")
     assert main([str(src), "-o", str(tmp_path / "o"), "-f", "svg", "json"]) == 1
     assert "cannot render" in capsys.readouterr().err
@@ -424,8 +424,8 @@ def test_missing_graphviz_still_writes_text_call_graph(tmp_path, monkeypatch, ca
     def boom(*a, **k):
         raise DotNotFound
 
-    monkeypatch.setattr("pyflowcharts.output.render", boom)
-    monkeypatch.setattr("pyflowcharts.output.render_callgraph", boom)
+    monkeypatch.setattr("flowcharts.output.render", boom)
+    monkeypatch.setattr("flowcharts.output.render_callgraph", boom)
     src = write(tmp_path, "m.py", "def f(): pass\n")
     assert main([str(src), "-o", str(tmp_path / "o"), "-f", "svg", "dot"]) == 2
     assert (tmp_path / "o/callgraph.dot").exists()
@@ -439,7 +439,7 @@ def test_callgraph_key_free_when_no_picture_is_written(tmp_path):
 
 
 def test_select_keeps_source_text(tmp_path):
-    from pyflowcharts.cli import _select
+    from flowcharts.cli import _select
 
     src = write(tmp_path, "m.py", "def f():\n    pass\n\ndef g():\n    pass\n")
     result = PythonFrontend().parse(src.read_bytes(), str(src), ChartOptions())
@@ -609,3 +609,12 @@ def test_go_fixtures_end_to_end(tmp_path, capsys):
     assert "syntax error in 'Broken'" in capsys.readouterr().err
     doc = from_json((err_out / "go_errors.json").read_text(encoding="utf-8"))
     assert [f.qualname for f in doc.functions] == ["ValidBefore", "ValidAfter"]
+
+
+def test_version_reports_flowcharts_prog(capsys):
+    from flowcharts import __version__
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.strip() == f"flowcharts {__version__}"

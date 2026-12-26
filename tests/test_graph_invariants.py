@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from conftest import assert_graph_integrity
 
-from pyflowcharts.backends.dot import to_dot
-from pyflowcharts.backends.mermaid import to_mermaid
-from pyflowcharts.frontends.go import GoFrontend
-from pyflowcharts.frontends.python import PythonFrontend
-from pyflowcharts.ir import ChartOptions
-from pyflowcharts.serialize import from_json, to_json
+from flowcharts.backends.dot import to_dot
+from flowcharts.backends.mermaid import to_mermaid
+from flowcharts.frontends.go import GoFrontend
+from flowcharts.frontends.python import PythonFrontend
+from flowcharts.ir import ChartOptions
+from flowcharts.serialize import from_json, to_json
 
 CORPUS = {
     "nested_finally_breaks": """

@@ -3,10 +3,10 @@ import textwrap
 import pytest
 from conftest import flow
 
-from pyflowcharts.cfg.builder import build_chart
-from pyflowcharts.frontends.python.source import Source
-from pyflowcharts.frontends.python.statements import convert_body, signature_label
-from pyflowcharts.ir import ChartOptions, FunctionChart
+from flowcharts.cfg.builder import build_chart
+from flowcharts.frontends.python.source import Source
+from flowcharts.frontends.python.statements import convert_body, signature_label
+from flowcharts.ir import ChartOptions, FunctionChart
 
 
 def chart(text: str, **opts) -> FunctionChart:
