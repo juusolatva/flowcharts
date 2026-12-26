@@ -31,7 +31,7 @@ func (b Box[T]) Get() T {
 	return b.value
 }
 
-func (b *Box[T]) Process(x any, ch chan int) error {
+func (b *Box[T]) Process(x any) error {
 	defer cleanup()
 	if n := load(); n > 0 {
 		go notify(n)
@@ -50,7 +50,10 @@ func (b *Box[T]) Process(x any, ch chan int) error {
 	default:
 		stepDefault()
 	}
+	return nil
+}
 
+func (b *Box[T]) Dispatch(x any) {
 	switch {
 	case ready():
 		runReady()
@@ -64,7 +67,9 @@ func (b *Box[T]) Process(x any, ch chan int) error {
 	default:
 		panic("unsupported type")
 	}
+}
 
+func (b *Box[T]) Poll(ch chan int) {
 Outer:
 	for i := 0; i < 10; i++ {
 		select {
@@ -81,7 +86,9 @@ Outer:
 	for ready() {
 		tick()
 	}
+}
 
+func (b *Box[T]) RunLoop() error {
 Retry:
 	work()
 	if retryNeeded() {

@@ -599,7 +599,7 @@ def test_go_fixtures_end_to_end(tmp_path, capsys):
     assert main(pkg_args) == 0
     assert not (pkg_out / "vendor").exists()
     assert not (pkg_out / "internal/auth/login_test.json").exists()
-    cg = (pkg_out / "callgraph.dot").read_text()
+    cg = (pkg_out / "callgraph.dot").read_text(encoding="utf-8")
     assert '"0#main" -> "1#Login"' in cg
     assert '"1#Login" -> "2#signToken"' in cg
     assert '"1#Service.Run" -> "2#Service.verify"' in cg
@@ -607,5 +607,5 @@ def test_go_fixtures_end_to_end(tmp_path, capsys):
     err_out = tmp_path / "err_out"
     assert main([str(fixtures / "go_errors.go"), "-o", str(err_out), "-f", "json"]) == 1
     assert "syntax error in 'Broken'" in capsys.readouterr().err
-    doc = from_json((err_out / "go_errors.json").read_text())
+    doc = from_json((err_out / "go_errors.json").read_text(encoding="utf-8"))
     assert [f.qualname for f in doc.functions] == ["ValidBefore", "ValidAfter"]

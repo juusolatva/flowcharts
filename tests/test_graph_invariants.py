@@ -195,7 +195,7 @@ def test_go_sample_fixture_graph_integrity():
     result = GoFrontend().parse(path.read_bytes(), str(path), ChartOptions())
     assert result.warnings == ()
     doc = result.document
-    assert len(doc.functions) == 5
+    assert len(doc.functions) == 8
     assert from_json(to_json(doc)) == doc
     for chart in doc.functions:
         assert_graph_integrity(chart)
