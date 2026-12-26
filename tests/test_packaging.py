@@ -22,11 +22,14 @@ def load(name: str):
 
 def test_engine_notices_carry_the_licences_of_what_is_bundled():
     freeze = load("freeze_engine")
-    text = freeze.engine_notices(("tree-sitter", "tree-sitter-python", "graphviz"))
+    assert "tree-sitter-go" in freeze.PACKAGES
+    text = freeze.engine_notices(
+        ("tree-sitter", "tree-sitter-go", "tree-sitter-python", "graphviz")
+    )
     assert "PYTHON SOFTWARE FOUNDATION LICENSE" in text
-    for name in ("tree-sitter", "tree-sitter-python", "graphviz"):
+    for name in ("tree-sitter", "tree-sitter-go", "tree-sitter-python", "graphviz"):
         assert f"\n{name} " in text
-    assert text.count("Permission is hereby granted") >= 3  # the MIT licences, in full
+    assert text.count("Permission is hereby granted") >= 4  # the MIT licences, in full
     for library in ("zlib", "bzip2", "xz", "libffi"):
         assert library in text
 

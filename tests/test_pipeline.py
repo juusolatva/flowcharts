@@ -34,3 +34,27 @@ def test_parse_all_keeps_source_text(tmp_path):
     (tmp_path / "a.py").write_text("def f():\n    pass\n")
     parsed = parse_all([item(tmp_path / "a.py", "a")], ChartOptions())
     assert parsed.results[0][1].source_text == "def f():\n    pass\n"
+
+
+def test_parse_all_links_go_package_and_mixed_languages(tmp_path):
+    auth = tmp_path / "internal/auth"
+    auth.mkdir(parents=True)
+    login = auth / "login.go"
+    token = auth / "token.go"
+    py = tmp_path / "script.py"
+    login.write_text("package auth\nfunc Login() { signToken() }\n")
+    token.write_text("package auth\nfunc signToken() {}\n")
+    py.write_text("def helper():\n    return 1\n")
+    parsed = parse_all(
+        [
+            item(login, "internal/auth/login"),
+            item(token, "internal/auth/token"),
+            item(py, "script"),
+        ],
+        ChartOptions(),
+    )
+    assert parsed.read_errors == []
+    go_call = parsed.results[0][1].document.functions[0].calls[0]
+    assert go_call.target is not None
+    assert (go_call.target.module, go_call.target.qualname) == ("internal/auth", "signToken")
+    assert parsed.results[2][1].document.language == "python"

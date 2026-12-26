@@ -257,3 +257,19 @@ def test_case_folding_is_per_character():
     # As for function names in output.py: "ß" is not "ss", but "σ" and "ς" clash.
     assert collision_error([inp("ß.py", "ß"), inp("ss.py", "ss")]) is None
     assert collision_error([inp("σ.py", "σ"), inp("ς.py", "ς")]) is not None
+
+
+def test_vendor_directory_is_skipped(tmp_path):
+    tree(tmp_path, "vendor/dep.go", "vendor/helper.py", "pkg/app.go", "pkg/util.py")
+    assert keys(expand([tmp_path], [])) == ["pkg/app", "pkg/util"]
+
+
+def test_mixed_python_and_go_walk_and_exclude_go_tests(tmp_path):
+    tree(tmp_path, "app.py", "internal/auth/login.go", "internal/auth/login_test.go")
+    assert keys(expand([tmp_path], ["*_test.go"])) == ["app", "internal/auth/login"]
+
+
+def test_same_stem_across_languages_collides(tmp_path):
+    tree(tmp_path, "foo.py", "foo.go")
+    msg = present(collision_error(expand([tmp_path], []).inputs))
+    assert "both map to 'foo'" in msg

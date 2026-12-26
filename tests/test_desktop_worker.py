@@ -471,3 +471,33 @@ def test_invalid_options_and_exclude_are_rejected(tmp_path: Path, params: dict[s
     _, _, response = open_with(tmp_path, **params)
     assert response["ok"] is False
     assert response["error"]["code"] == "invalid_request"
+
+
+def test_open_and_refresh_go_package_directory(tmp_path: Path) -> None:
+    auth = tmp_path / "internal/auth"
+    auth.mkdir(parents=True)
+    login = auth / "login.go"
+    login.write_text("package auth\nfunc Login() { sign() }\n", encoding="utf-8")
+    (auth / "token.go").write_text("package auth\nfunc sign() {}\n", encoding="utf-8")
+    (auth / "auth_test.go").write_text("package auth_test\nfunc TestL() {}\n", encoding="utf-8")
+    vendor = tmp_path / "vendor/dep"
+    vendor.mkdir(parents=True)
+    (vendor / "dep.go").write_text("package dep\nfunc Dep() {}\n", encoding="utf-8")
+    session = Session()
+    response = request(session, "open", paths=[str(tmp_path)], exclude=["*_test.go"])
+    assert response["ok"] is True
+    docs = response["result"]["snapshot"]["documents"]
+    assert [Path(d["document"]["source"]).name for d in docs] == ["login.go", "token.go"]
+    call = docs[0]["document"]["functions"][0]["calls"][0]
+    assert call["target"] == {"module": "internal/auth", "qualname": "sign"}
+    login.write_text("package auth\nfunc Login() { sign() }\nfunc Ok() {}\n", encoding="utf-8")
+    os.utime(login, (1, 1))
+    refreshed = request(session, "refresh")
+    for _ in range(20):
+        if refreshed["result"]["changed"]:
+            break
+        time.sleep(0.3)
+        refreshed = request(session, "refresh")
+    assert refreshed["result"]["changed"]
+    snap = refreshed["result"]["snapshot"]
+    assert [f["qualname"] for f in snap["documents"][0]["document"]["functions"]] == ["Login", "Ok"]

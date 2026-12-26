@@ -298,6 +298,44 @@ private slots:
         QVERIFY(message->isVisible());
         QVERIFY(!tree->isVisible());
     }
+    void goMultiFilePackageLinksAcrossFiles() {
+        if (!realEngineAvailable())
+            QSKIP("uv or a packaged engine is needed for the real worker integration test");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QVERIFY(QDir(directory.path()).mkpath("internal/auth"));
+        QVERIFY(QDir(directory.path()).mkpath("vendor/dep"));
+        writeSource(directory.filePath("internal/auth/login.go"),
+                    "package auth\n\nfunc Login() {\n    signToken()\n}\n");
+        writeSource(directory.filePath("internal/auth/token.go"),
+                    "package auth\n\nfunc signToken() {}\n");
+        writeSource(directory.filePath("vendor/dep/dep.go"), "package dep\n\nfunc Vendored() {}\n");
+        const auto engine = defaultEngine();
+        MainWindow window(engine.program, engine.arguments, engine.workingDirectory);
+        window.show();
+        window.openPaths({directory.path()});
+        const auto *graph = window.findChild<GraphView *>();
+        auto *browser = window.findChild<ChartBrowser *>();
+        const auto *panel = window.findChild<CallsPanel *>();
+        QVERIFY(panel);
+        auto *tree = panel->findChild<QTreeWidget *>();
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "0#Login"), 15000);
+        QVERIFY(hasNode(graph, "1#signToken"));
+        QVERIFY(!hasNode(graph, "2#Vendored"));
+
+        browser->chartSelected(1, "signToken");
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "signToken#start"), 10000);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QString("Called by (1)"));
+        auto *caller = tree->topLevelItem(0)->child(0);
+        QCOMPARE(caller->text(0), QString("Login"));
+
+        tree->setFocus();
+        tree->setCurrentItem(caller);
+        QTest::keyClick(tree, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(hasNode(graph, "Login#start"), 10000);
+        QCOMPARE(tree->topLevelItem(1)->text(0), QString("Calls (1)"));
+        QCOMPARE(tree->topLevelItem(1)->child(0)->text(0), QString("signToken"));
+    }
     void sourceLinesOutsideTheChartOpenTheirFunction() {
         if (!realEngineAvailable())
             QSKIP("uv or a packaged engine is needed for the real worker integration test");
