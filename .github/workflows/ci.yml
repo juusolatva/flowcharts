@@ -101,6 +101,69 @@ jobs:
           path: coverage.xml
           retention-days: 7
 
+  rust:
+    name: Rust engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Pinned, so a new Clippy cannot fail an unchanged commit.
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      # `rust-version` in Cargo.toml.
+      OLDEST_RUST: '1.90'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+            --component rustfmt,clippy
+          rustup toolchain install "$OLDEST_RUST" --profile minimal
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Check with the oldest supported Rust
+        run: cargo "+$OLDEST_RUST" check --locked --target-dir target/oldest
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.14'
+          activate-environment: true
+
+      - name: Compare with the Python engine
+        env:
+          PYTHONPATH: ${{ github.workspace }}/src
+        run: |
+          uv sync --locked --no-build --no-install-project
+          cargo build --locked --release
+          python tools/compare_engines.py --all-options src tests tests/fixtures
+
+  rust-windows:
+    name: Rust engine (Windows)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+
+      - name: Run tests
+        run: cargo test --locked --no-fail-fast
+
   native-coverage:
     name: Native coverage
     runs-on: ubuntu-24.04

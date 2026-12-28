@@ -1,0 +1,22 @@
+[package]
+name = "flowcharts"
+description = "Control-flow flowcharts and call graphs from Python and Go code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+encoding_rs = "0.8.44"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+tempfile = "3.27.0"
+tree-sitter = "0.27.2"
+tree-sitter-go = "0.25.0"
+tree-sitter-python = "0.25.0"
+unicode-normalization = "0.1.26"
+
+[lints]
+workspace = true

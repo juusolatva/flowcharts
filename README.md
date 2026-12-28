@@ -175,6 +175,8 @@ uv run pyright         # type check
 ctest --test-dir build/desktop --output-on-failure   # desktop app tests, after building it
 ```
 
+A rewrite of the engine in Rust is in development in `crates/flowcharts` and will replace the Python one later. It writes the same JSON, and no other format yet: `cargo run --release -- PATH -o OUTDIR`. It checks syntax with tree-sitter only, so it charts some invalid Python that the current engine skips.
+
 [`TESTING.md`](TESTING.md) is the manual test plan for the CLI, the desktop app and the release packages on Linux and Windows.
 
 The architecture is frontend (tree-sitter, Python and Go) → language-neutral CFG engine → IR → backends (JSON, Graphviz, Mermaid). See `AGENTS.md` for the architecture and project rules.

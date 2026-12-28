@@ -24,6 +24,12 @@ cmake -S desktop -B build/desktop -DCMAKE_BUILD_TYPE=Release  # Qt 6 desktop pre
 cmake --build build/desktop --parallel
 ctest --test-dir build/desktop --output-on-failure           # native GUI tests
 uv run --group packaging python desktop/packaging/freeze_engine.py  # frozen engine for a package
+
+cargo test                               # Rust engine tests
+cargo clippy --all-targets -- -D warnings   # lint
+cargo fmt                                # format
+cargo build --release                    # needed by the comparison below
+uv run python tools/compare_engines.py PATH...  # chart PATH with both engines, print differences
 ```
 
 SVG/PNG output needs the system Graphviz `dot` binary (`sudo apt install graphviz`). Tests that need it are skipped when it's missing.
@@ -53,6 +59,18 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 - `desktop/`: C++17 / Qt >= 6.4 Widgets desktop preview, built with CMake. Native graph items use Graphviz geometry; the GUI has no browser or HTTP dependency. Semantic navigation lives in `workspace.*`; rendering in `drawing.*`, `graphlayout.*` and `graphview.*`; application coordination in `mainwindow.*` / `mainwindow_data.cpp`.
 - `src/flowcharts/desktop/`: persistent Python worker adapter for the desktop GUI. `workspace.py` holds the run: on each `refresh()` it checks whether the files changed (fingerprint of paths, keys and `stat()`, plus an open-probe for files that failed to read), waits for writes to settle, re-parses the whole run with the existing pipeline and publishes an immutable, numbered snapshot. `worker.py` serves the protocol and `layout.py` asks Graphviz for geometry. Its separately versioned stdin/stdout JSON-lines contract is in `docs/desktop-protocol.md`, so a C++ analysis engine can replace it later. Layout remains outside the IR. Release packages freeze it with PyInstaller (`desktop/packaging/`, see `desktop/README.md`).
 
+### Rust engine (in development)
+
+`crates/flowcharts` is a rewrite of the engine in Rust that will replace the Python one, with an egui desktop app to follow in place of the Qt one. Until the switch, the Python engine is the released one and defines the JSON: the two must give byte-identical documents, apart from the differences below. A change to what the charts show goes into both.
+
+It has the same pipeline and layers as the Python engine (`frontends/`, `cfg/`, `ir.rs`, `calls.rs`, `inputs/`, `output.rs`, `pipeline.rs`, `cli.rs`), and the layering rules below apply to it. So far it writes JSON only. What is different:
+
+- tree-sitter is the only parser. `queries/python.scm` and `queries/go.scm` find the functions, classes, calls, imports and syntax errors of a file, and `outline.rs` of each frontend builds its lists from the matches. Prefer extending a query over walking the tree by hand.
+- Python syntax errors are the ones tree-sitter reports (`ERROR`/`MISSING` nodes), plus a `break` or `continue` with nowhere to go (`cfg/transfers.rs`). Some code that `ast.parse` rejects, such as a `try` without handlers, is therefore charted as written. Valid code that the grammar cannot read is skipped by both engines, but the Rust one calls it a syntax error where the Python one says "unsupported syntax".
+- Functions nested more than 1,000 levels deep are skipped with a warning (`MAX_NESTING`).
+
+`tests/cases/*.json` holds sources with their expected documents and warnings, recorded from the Python test suite. After an intended change, run `UPDATE_CASES=1 cargo test --test cases` and review the diff.
+
 ## Rules
 
 **Layering**
@@ -69,14 +87,14 @@ Between parsing and the backends, `calls.py` links the calls of every document i
 
 **Code style**
 - Python ≥ 3.12, full type hints, and `match` statements for AST dispatch.
-- For Python, stay within the standard library plus `graphviz`, `tree-sitter`, `tree-sitter-python` and `tree-sitter-go`. Ask before adding a runtime dependency. Pin new dependency versions released at least two weeks earlier; `tree-sitter` 0.26.0 is excluded (it corrupts node positions and segfaults). Dependabot proposes dependency and action updates weekly with the same two-week cooldown (`.github/dependabot.yml`); CI must pass before one is merged.
+- For Python, stay within the standard library plus `graphviz`, `tree-sitter`, `tree-sitter-python` and `tree-sitter-go`. Ask before adding a runtime dependency. Pin new dependency versions released at least two weeks earlier; `tree-sitter` 0.26.0 is excluded (it corrupts node positions and segfaults). The Rust crates in `Cargo.toml` and `Cargo.lock` follow the same two rules. Dependabot proposes dependency and action updates weekly with the same two-week cooldown (`.github/dependabot.yml`); CI must pass before one is merged.
 - Keep modules focused. If a file grows past roughly 300 lines, propose a split.
 
 **Testing**
 - Test-driven: write the failing test first, then the implementation.
 - CFG tests assert on `flow(chart)` (a set of `(source_label, target_label, edge_label)` triples, from `tests/conftest.py`) rather than on node IDs or ordering.
 - Every new statement type, CLI flag or error path gets a test. Bug fixes start with a test that reproduces the bug.
-- `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`, and `uv run pyright` must all pass before committing.
+- `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`, and `uv run pyright` must all pass before committing. For the Rust engine: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, and `tools/compare_engines.py` on `src` and `tests` without differences.
 - Native GUI changes also require a CMake build and CTest run (Qt Test, headless `offscreen` plugin). Keep semantic/view-state logic independently testable; Python worker protocol tests live in `tests/test_desktop_worker.py`. Format C++ with `desktop/.clang-format`. Do not rewrite the analysis engine while implementing the desktop UI.
 
 **Git**
