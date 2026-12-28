@@ -2,6 +2,7 @@
 //!
 //! To add a language, implement [`Frontend`] and add an instance to [`FRONTENDS`].
 
+pub mod go;
 pub mod python;
 mod source;
 mod syntax;
@@ -13,7 +14,7 @@ use crate::cfg::builder::ChartError;
 use crate::ir::{ChartOptions, Document, FunctionChart};
 use crate::text::{display, path_text};
 
-pub static FRONTENDS: [&dyn Frontend; 1] = [&python::PythonFrontend];
+pub static FRONTENDS: [&dyn Frontend; 2] = [&python::PythonFrontend, &go::GoFrontend];
 
 /// How deeply statements may nest before a function is skipped. Conversion and chart building
 /// recurse, so this bounds their stack; [`crate::pipeline`] runs them with enough of it.
