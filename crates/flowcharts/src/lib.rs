@@ -7,6 +7,7 @@
 //! [`calls::link`] connects the calls of every document in a run before output.
 
 pub mod calls;
+pub mod cfg;
 pub mod ir;
 pub mod labels;
 pub mod serialize;
