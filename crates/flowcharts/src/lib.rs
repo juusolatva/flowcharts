@@ -8,8 +8,13 @@
 
 pub mod calls;
 pub mod cfg;
+pub mod cli;
 pub mod frontends;
+pub mod inputs;
 pub mod ir;
 pub mod labels;
+pub mod output;
+pub mod pipeline;
+mod selection;
 pub mod serialize;
 pub mod text;
