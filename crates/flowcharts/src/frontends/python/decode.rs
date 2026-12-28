@@ -43,16 +43,18 @@ fn is_utf8(name: &str) -> bool {
 }
 
 /// The encoding named by a `coding:` comment in the first two lines, lower-cased and with `-`
-/// for `_`. The second line counts only when the first is blank or a comment.
+/// for `_`. The second line counts only when the first is blank or a comment. Lines end at `\n`
+/// alone, as for Python's `tokenize.detect_encoding`.
 fn coding_cookie(raw: &[u8]) -> Option<String> {
-    for line in raw.split(|b| matches!(b, b'\n' | b'\r')).take(2) {
-        let line = String::from_utf8_lossy(line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line));
+    let raw = raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(raw);
+    for line in raw.split(|&b| b == b'\n').take(2) {
+        let line = String::from_utf8_lossy(line);
         let code = line.trim_start_matches([' ', '\t', '\x0c']);
         if let Some(comment) = code.strip_prefix('#') {
             if let Some(name) = cookie_in(comment) {
                 return Some(name);
             }
-        } else if !code.is_empty() {
+        } else if !code.is_empty() && !code.starts_with('\r') {
             return None;
         }
     }
@@ -66,7 +68,7 @@ fn cookie_in(comment: &str) -> Option<String> {
         let name: String = rest
             .trim_start_matches([' ', '\t'])
             .chars()
-            .take_while(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
             .collect();
         (!name.is_empty()).then(|| name.to_lowercase().replace('_', "-"))
     })
@@ -93,6 +95,22 @@ mod tests {
         assert!(text(b"# coding: euc_jp\nx = '\xa4\xa2'\n").contains('あ'));
         assert_eq!(text(b"\xef\xbb\xbfx = 1\n"), "x = 1\n");
         assert_eq!(text(b"\xef\xbb\xbf# coding: utf-8\n"), "# coding: utf-8\n");
+    }
+
+    /// The lines end at `\n` alone, as for Python's `tokenize`.
+    #[test]
+    fn a_cookie_on_the_second_line_is_found_with_any_newlines() {
+        for first in ["#!/bin/python\r\n", "\r\n", " \t\r\n", "#!/bin/python\r"] {
+            let source = [first.as_bytes(), b"# coding: latin-1\r\nx = '\xe9'\r\n"].concat();
+            assert!(text(&source).ends_with("x = 'é'\n"), "{first:?}");
+        }
+    }
+
+    #[test]
+    fn other_bytes_around_a_cookie_are_not_part_of_it() {
+        let source = "# coding: latin-1é\n".as_bytes();
+        assert!(text(source).starts_with("# coding: latin-1Ã"));
+        assert!(text(b"# caf\xe9\n# coding: latin-1\n").starts_with("# café"));
     }
 
     #[test]
