@@ -8,3 +8,4 @@ __pycache__/
 /flowcharts/
 .coverage
 coverage.xml
+/target/
