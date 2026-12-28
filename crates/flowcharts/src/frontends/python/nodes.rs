@@ -4,7 +4,7 @@
 use tree_sitter::Node;
 
 use crate::frontends::source::Source;
-use crate::frontends::syntax::{child_of_kind, children, field, named, only};
+use crate::frontends::syntax::{children, field, named, only};
 
 /// A statement's expression without the parentheses around it.
 fn unparenthesized(mut node: Node<'_>) -> Node<'_> {
@@ -74,25 +74,38 @@ pub fn always_true(condition: Node<'_>, src: &Source) -> bool {
         "string" | "concatenated_string" => {
             let parts = string_parts(value);
             parts.iter().all(|p| !has_prefix(*p, &['f', 't'], src))
-                && parts
-                    .iter()
-                    .any(|p| child_of_kind(*p, "string_content").is_some())
+                && parts.iter().any(|p| !is_empty_string(*p, src))
         }
         _ => false,
     }
 }
 
-/// Whether a number literal has a digit other than 0 before any exponent.
+/// Whether a number literal's value is not zero. A float can be too small to be anything else
+/// (`1e-999`); an integer has no limit, so its digits decide.
 fn is_nonzero(literal: &str) -> bool {
-    let text = literal.to_ascii_lowercase();
-    if let Some(hex) = text.strip_prefix("0x") {
-        return hex.contains(|c| c != '0' && c != '_');
+    let text = literal.to_ascii_lowercase().replace('_', "");
+    let based = ["0x", "0b", "0o"].iter().find_map(|p| text.strip_prefix(p));
+    if let Some(digits) = based {
+        return digits.contains(|c| c != '0');
     }
-    let digits = text.trim_start_matches("0b").trim_start_matches("0o");
-    digits
-        .chars()
-        .take_while(|c| *c != 'e')
-        .any(|c| matches!(c, '1'..='9'))
+    let number = text.trim_end_matches('j');
+    if number.contains(['.', 'e']) {
+        return number.parse::<f64>().is_ok_and(|value| value != 0.0);
+    }
+    number.contains(|c| c != '0')
+}
+
+/// Whether nothing is left of a string literal once it is evaluated.
+fn is_empty_string(string: Node<'_>, src: &Source) -> bool {
+    // From the text, since the grammar can count a last `\` line as part of the closing quotes.
+    let start = string.child(0).map_or("", |start| src.raw(start));
+    let quotes = start.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    let text = src.raw(string);
+    let content = text.strip_prefix(start).unwrap_or(text);
+    let content = content.strip_suffix(quotes).unwrap_or(content);
+    // A backslash at the end of a line joins it with the next one.
+    let joined = !has_prefix(string, &['r'], src);
+    content.is_empty() || (joined && content.replace("\\\n", "").is_empty())
 }
 
 /// Whether the statement at `node` always runs once its module's or function's body does: it
@@ -136,4 +149,41 @@ pub fn between<'t>(node: Node<'t>, after: &str, until: &[&str]) -> Vec<Node<'t>>
             !until.contains(&child.kind()) && stop.is_none_or(|stop| child.start_byte() < stop)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    fn is_always_true(condition: &str) -> bool {
+        let text = format!("while {condition}:\n    pass\n");
+        let language = tree_sitter_python::LANGUAGE.into();
+        let src = Source::parse(text, Path::new("t.py"), &language, &["string"]).unwrap();
+        let statement = src.tree.root_node().named_child(0).unwrap();
+        always_true(field(statement, "condition").unwrap(), &src)
+    }
+
+    #[test]
+    fn numbers_are_true_unless_their_value_is_zero() {
+        let truthy = "1 0x0e 0b1 0o7 1_000 1. .5 1.e5 0.0_1 1e999 5e-324 1j 0XE 1J";
+        for number in truthy.split(' ') {
+            assert!(is_always_true(number), "{number}");
+        }
+        let falsy = "0 0_0 0x0 0b0 0o0 0.0 0e5 0j 1e-999 1E-400 1e-999j";
+        for number in falsy.split(' ') {
+            assert!(!is_always_true(number), "{number}");
+        }
+    }
+
+    #[test]
+    fn strings_are_true_unless_they_are_empty() {
+        for string in ["'a'", "b'a'", "'' 'a'", "'''\\\\\n'''", "r'\\\n'"] {
+            assert!(is_always_true(string), "{string}");
+        }
+        for string in ["''", "b''", "'' ''", "'\\\n'", "f'a'"] {
+            assert!(!is_always_true(string), "{string}");
+        }
+    }
 }
