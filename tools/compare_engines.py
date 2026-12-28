@@ -2,9 +2,9 @@
 
     uv run python tools/compare_engines.py [--all-options] PATH [PATH ...]
 
-Both command lines chart each PATH to JSON, in a run of its own. Differences are printed by kind, with the first few
-of each; the exit code is 1 when there are any. Files that only one engine accepts are listed
-under "skipped functions", since the Rust engine checks syntax with tree-sitter alone.
+Both command lines chart each PATH to JSON, in a run of its own. Differences are printed by
+kind, with the first few of each; the exit code is 1 when there are any. Invalid code can be
+"charted only by Rust", since the Rust engine checks syntax with tree-sitter alone.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RUST = ROOT / "target/release/flowcharts"
+PYTHON = [sys.executable, "-c", "from flowcharts.cli import main; raise SystemExit(main())"]
 OPTIONS = {
     "default": [],
     "variables": ["--variables", "--max-label", "200"],
@@ -61,11 +62,17 @@ def compare_file(name: Path, old: Path, new: Path, found: dict[str, list[str]]) 
     (old_doc, old_charts), (new_doc, new_charts) = charts(old), charts(new)
     if old_doc != new_doc:
         found["document fields"].append(str(name))
+    elif old_charts == new_charts:
+        found["only JSON text or order"].append(str(name))
+    record_charts(name, old_charts, new_charts, found)
+    return len(old_charts.keys() & new_charts.keys())
+
+
+def record_charts(name: Path, old_charts: dict, new_charts: dict, found: dict) -> None:
     for qualname in sorted(old_charts.keys() | new_charts.keys()):
         kind = difference(old_charts.get(qualname), new_charts.get(qualname))
         if kind is not None:
             found[kind].append(f"{name}: {qualname}")
-    return len(old_charts.keys() & new_charts.keys())
 
 
 def difference(a: dict | None, b: dict | None) -> str | None:
@@ -83,8 +90,7 @@ def compare(path: Path, options: list[str]) -> tuple[int, dict[str, list[str]]]:
     found: dict[str, list[str]] = defaultdict(list)
     with tempfile.TemporaryDirectory(prefix="flowcharts-compare-") as temporary:
         old, new = Path(temporary, "python"), Path(temporary, "rust")
-        python = [sys.executable, "-c", "from flowcharts.cli import main; raise SystemExit(main())"]
-        old_messages = run(python, path, [*options, "--no-call-graph"], old)
+        old_messages = run(PYTHON, path, [*options, "--no-call-graph"], old)
         new_messages = run([str(RUST)], path, options, new)
         files = {p.relative_to(old) for p in old.rglob("*.json")}
         files |= {p.relative_to(new) for p in new.rglob("*.json")}
