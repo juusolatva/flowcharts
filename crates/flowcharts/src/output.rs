@@ -157,8 +157,10 @@ fn replace(directory: &Path, target: &Path, data: &[u8]) -> io::Result<()> {
     #[cfg(unix)]
     restrict_to(file.as_file(), target)?;
     file.write_all(data)?;
-    file.persist(target)?;
-    Ok(())
+    // Not `persist`, which cannot move to a long path on Windows. Once moved, there is nothing
+    // left at the temporary path for it to delete.
+    let temporary = file.into_temp_path();
+    fs::rename(&temporary, target)
 }
 
 /// Drop the permissions that an existing regular file at `target` did not grant. A link there

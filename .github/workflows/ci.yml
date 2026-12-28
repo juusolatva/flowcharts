@@ -162,7 +162,7 @@ jobs:
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
 
       - name: Run tests
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
 
   native-coverage:
     name: Native coverage
