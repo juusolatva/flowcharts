@@ -8,6 +8,7 @@
 
 pub mod calls;
 pub mod cfg;
+pub mod frontends;
 pub mod ir;
 pub mod labels;
 pub mod serialize;
