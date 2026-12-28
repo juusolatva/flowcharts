@@ -126,3 +126,30 @@ fn a_rewritten_file_gets_no_more_access_than_it_had() {
     assert!(write(root.path(), &["m"]));
     assert_eq!(mode("m.json"), 0o600);
 }
+
+/// `Path::is_symlink` is true for junctions too, which need no privileges to create.
+#[cfg(windows)]
+#[test]
+fn nothing_is_written_through_junctions() {
+    let root = tempfile::tempdir().unwrap();
+    let (out, elsewhere) = (root.path().join("out"), root.path().join("elsewhere"));
+    fs::create_dir(&elsewhere).unwrap();
+    let join = |link: &Path| {
+        let mut command = std::process::Command::new("cmd");
+        let command = command
+            .args(["/c", "mklink", "/J"])
+            .arg(link)
+            .arg(&elsewhere);
+        assert!(command.output().unwrap().status.success());
+    };
+    join(&out);
+    assert!(!write(&out, &["m"]), "a joined output directory");
+    fs::remove_dir(&out).unwrap();
+
+    fs::create_dir(&out).unwrap();
+    join(&out.join("pkg"));
+    let keys = ["pkg/a", "pkg/sub/b", "c"];
+    assert!(!write(&out, &keys), "a joined subdirectory");
+    assert_eq!(files(&elsewhere), [""; 0]);
+    assert!(out.join("c.json").exists());
+}

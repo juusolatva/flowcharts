@@ -131,8 +131,9 @@ fn create_dirs(outdir: &Path, directory: &Path) -> Result<(), WriteError> {
     Ok(())
 }
 
-/// Create one directory unless it is there, refusing a link (or a junction) in its place.
+/// Create one directory unless it is there, refusing a link in its place.
 fn create_dir(path: &Path) -> Result<(), WriteError> {
+    // Also true for a junction: Windows marks both as standing for another path.
     if path.is_symlink() {
         return Err(WriteError::Link(path.into()));
     }
@@ -150,13 +151,9 @@ fn create_dir(path: &Path) -> Result<(), WriteError> {
 fn replace(directory: &Path, target: &Path, data: &[u8]) -> io::Result<()> {
     let mut builder = tempfile::Builder::new();
     builder.prefix(".").suffix(".tmp").rand_bytes(16);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        // As the umask allows; tempfile's own default is private.
-        builder.permissions(fs::Permissions::from_mode(0o666));
-    }
-    let mut file = builder.tempfile_in(directory)?;
+    // Created like any other output, as the umask allows; tempfile's own default is private.
+    let create = |path: &Path| fs::File::create_new(path);
+    let mut file = builder.make_in(directory, create)?;
     #[cfg(unix)]
     restrict_to(file.as_file(), target)?;
     file.write_all(data)?;

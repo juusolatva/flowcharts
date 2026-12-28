@@ -146,6 +146,24 @@ jobs:
           cargo build --locked --release
           python tools/compare_engines.py --all-options src tests tests/fixtures
 
+  rust-windows:
+    name: Rust engine (Windows)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+
+      - name: Run tests
+        run: cargo test --locked
+
   native-coverage:
     name: Native coverage
     runs-on: ubuntu-24.04
