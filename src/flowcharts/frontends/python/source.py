@@ -98,11 +98,13 @@ class Source:
 
 def _leaves(node: Node):
     """Tokens in source order, comments included; ``string`` nodes count as one token."""
-    if node.child_count == 0 or node.type == "string":
-        yield node
-        return
-    for child in node.children:
-        yield from _leaves(child)
+    stack = [node]  # not recursive: nested generators take quadratic time on a.b.c.…
+    while stack:
+        node = stack.pop()
+        if node.child_count == 0 or node.type == "string":
+            yield node
+        else:
+            stack.extend(reversed(node.children))
 
 
 def _last_leaf(node: Node) -> Node:
