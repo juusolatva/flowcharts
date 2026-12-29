@@ -2,6 +2,9 @@
 
 A file argument is charted as given. A directory argument is walked recursively; the files
 found get output keys relative to it, so the output tree mirrors the source tree.
+
+Paths are checked with ``os.path``: before Python 3.14, ``Path.is_file()`` and the like raise
+``PermissionError`` below an unreadable directory, where these give ``False``.
 """
 
 from __future__ import annotations
@@ -43,7 +46,7 @@ def expand(paths: list[Path], excludes: list[str]) -> Expansion:
     warnings: list[str] = []
     errors: list[str] = []
     for path in paths:
-        if not path.is_dir():
+        if not os.path.isdir(path):
             # Python 3.12 and 3.13 give "..py" the stem "." and "...py" the stem "..",
             # which would put the outputs in or above OUTDIR itself.
             if path.stem in ("", ".", ".."):
@@ -88,7 +91,7 @@ def _walk_into(directory: Path, rel_dir: PurePosixPath, name: str, excludes: lis
     if name.startswith(".") or name in _SKIPPED_DIRS:
         return False
     path = directory / name
-    if path.is_symlink() or path.is_junction():
+    if os.path.islink(path) or os.path.isjunction(path):
         return False
     return not _excluded(rel_dir / name, True, excludes)
 
@@ -100,13 +103,13 @@ def _charted(
     no pattern excludes."""
     if path.name.startswith(".") or path.suffix.lower() not in extensions:
         return False
-    return path.is_file() and not _excluded(rel, False, excludes)
+    return os.path.isfile(path) and not _excluded(rel, False, excludes)
 
 
 def _leads_outside(path: Path, top: Path) -> bool:
     """Whether a walked file is a symlink to a file outside the walked directory. A checkout
     could use one to bring another file on the machine into its charts."""
-    return path.is_symlink() and not path.resolve().is_relative_to(top.resolve())
+    return os.path.islink(path) and not path.resolve().is_relative_to(top.resolve())
 
 
 def _excluded(rel: PurePosixPath, is_dir: bool, excludes: list[str]) -> bool:

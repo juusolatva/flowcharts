@@ -294,9 +294,9 @@ def test_same_stem_across_languages_collides(tmp_path):
 
 
 def test_junctions_are_not_walked(tmp_path, monkeypatch):
-    # Only Windows has junctions, and they are not symlinks to `Path.is_symlink`.
+    # Only Windows has junctions, and they are not symlinks to `os.path.islink`.
     tree(tmp_path, "ok.py", "loop/x.py")
-    monkeypatch.setattr(Path, "is_junction", lambda path: path.name == "loop")
+    monkeypatch.setattr(os.path, "isjunction", lambda path: Path(path).name == "loop")
     assert keys(expand([tmp_path], [])) == ["ok"]
 
 
@@ -306,3 +306,38 @@ def test_a_junction_to_a_parent_directory_does_not_loop(tmp_path):
     walk = tmp_path / "walk"
     subprocess.run(["cmd", "/c", "mklink", "/J", str(walk / "loop"), str(walk)], check=True)
     assert keys(expand([walk], [])) == ["ok"]
+
+
+@needs_non_root
+def test_a_symlink_into_an_unreadable_directory_is_skipped(tmp_path):
+    tree(tmp_path, "locked/x.py", "src/ok.py")
+    (tmp_path / "src/denied.py").symlink_to(tmp_path / "locked/x.py")
+    (tmp_path / "locked").chmod(0)
+    try:
+        expansion = expand([tmp_path / "src"], [])
+    finally:
+        (tmp_path / "locked").chmod(0o755)
+    assert keys(expansion) == ["ok"]
+    assert expansion.errors == []
+
+
+@needs_non_root
+def test_a_directory_that_can_only_be_listed_does_not_stop_the_walk(tmp_path):
+    tree(tmp_path, "listed/x.py", "listed/sub/y.py", "ok.py")
+    (tmp_path / "listed").chmod(0o444)  # its names can be read, but not what they are
+    try:
+        expansion = expand([tmp_path], [])
+    finally:
+        (tmp_path / "listed").chmod(0o755)
+    assert keys(expansion) == ["ok"]
+
+
+@needs_non_root
+def test_a_file_named_in_an_unreadable_directory_is_passed_through(tmp_path):
+    tree(tmp_path, "locked/x.py")
+    (tmp_path / "locked").chmod(0)
+    try:
+        expansion = expand([tmp_path / "locked/x.py"], [])
+    finally:
+        (tmp_path / "locked").chmod(0o755)
+    assert keys(expansion) == ["x"]  # parsing reports the problem
