@@ -10,6 +10,7 @@ use super::nodes::always_runs;
 use super::outline::{Import, identifier};
 use crate::frontends::source::Source;
 use crate::frontends::syntax::{child_of_kind, field, fields};
+use crate::frontends::{MAX_CANDIDATES, is_overlong};
 use crate::ir::CallRef;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,8 +43,12 @@ struct Imported {
     alias: Option<String>,
 }
 
+/// A name that an import binds. Without a binding the import is too long to resolve, but it
+/// still hides the name in outer scopes.
+type Bound = (String, Option<Binding>);
+
 /// The names an import statement in `module` binds.
-pub fn bindings(import: &Import<'_>, module: &ModuleInfo, src: &Source) -> Vec<(String, Binding)> {
+pub fn bindings(import: &Import<'_>, module: &ModuleInfo, src: &Source) -> Vec<Bound> {
     let imported = fields(import.node, "name")
         .into_iter()
         .map(|node| Imported::read(node, src));
@@ -68,16 +73,23 @@ impl Imported {
         }
     }
 
-    fn bound_from(self, module: &Dotted) -> (String, Binding) {
+    fn bound_from(self, module: &Dotted) -> Bound {
         let bound = self.alias.unwrap_or_else(|| self.name.as_str().to_owned());
+        if is_overlong(&format!("{}.{}", module.as_str(), self.name.as_str())) {
+            return (bound, None);
+        }
         let import = FromImport {
             module: module.clone(),
             name: self.name,
         };
-        (bound, Binding::From(import))
+        (bound, Some(Binding::From(import)))
     }
 
-    fn bound_module(self, certain: bool) -> (String, Binding) {
+    fn bound_module(self, certain: bool) -> Bound {
+        if is_overlong(self.name.as_str()) {
+            let first = || self.name.first().as_str().to_owned();
+            return (self.alias.unwrap_or_else(first), None);
+        }
         let mut reachable = BTreeSet::from([self.name.clone()]);
         let (bound, base) = match self.alias {
             Some(alias) => (alias, self.name),
@@ -92,7 +104,7 @@ impl Imported {
             reachable,
             certain,
         };
-        (bound, Binding::Module(import))
+        (bound, Some(Binding::Module(import)))
     }
 }
 
@@ -113,27 +125,28 @@ fn from_module(source: Node<'_>, module: &ModuleInfo, src: &Source) -> Option<Do
 /// Candidates through the imports binding one name, in source order. Each import counts on its
 /// own (it may sit in one branch of a `try` or `if`), but the `import` bindings of one package
 /// come together, the longest module first: with `import a.b` and `import a.c`, `a.c.f()` must
-/// try `a.c` before `a`.
+/// try `a.c` before `a`. Only the first [`MAX_CANDIDATES`] are kept, and an overlong `rest`
+/// gives none.
 pub fn candidates(bindings: &[Binding], rest: &[String]) -> Vec<CallRef> {
+    if is_overlong(&rest.join(".")) {
+        return Vec::new();
+    }
     let modules = bindings.iter().filter_map(|binding| match binding {
         Binding::Module(import) => Some(import),
         Binding::From(_) => None,
     });
     let modules: Vec<_> = modules.collect();
     let mut done: BTreeSet<&Dotted> = BTreeSet::new();
-    let mut out = Vec::new();
-    for binding in bindings {
-        match binding {
-            Binding::From(import) => out.extend(import.candidates(rest)),
-            Binding::Module(import) if done.insert(&import.base) => {
-                let mut package = modules.clone();
-                package.retain(|other| other.base == import.base);
-                out.extend(package_candidates(&package, &import.base.join(rest)));
-            }
-            Binding::Module(_) => {}
+    let found = bindings.iter().flat_map(|binding| match binding {
+        Binding::From(import) => import.candidates(rest),
+        Binding::Module(import) if done.insert(&import.base) => {
+            let mut package = modules.clone();
+            package.retain(|other| other.base == import.base);
+            package_candidates(&package, &import.base.join(rest))
         }
-    }
-    out
+        Binding::Module(_) => Vec::new(),
+    });
+    found.take(MAX_CANDIDATES).collect()
 }
 
 impl FromImport {

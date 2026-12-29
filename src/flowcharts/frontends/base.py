@@ -8,6 +8,11 @@ from typing import Protocol
 
 from flowcharts.ir import ChartOptions, Document
 
+# One import can give every call through it a candidate per path segment, so without limits a
+# small crafted file would need gigabytes. Real code stays far below both.
+MAX_CANDIDATES = 32  # per call through imports; the first ones, which are tried first, are kept
+MAX_NAME = 256  # characters in an imported path, or in the attributes called on an import
+
 
 class SourceError(Exception):
     """A source file could not be read or parsed. ``str()`` is a user-facing message."""

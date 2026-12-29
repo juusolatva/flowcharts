@@ -13,10 +13,10 @@ from flowcharts.cfg.model import CallSite
 from flowcharts.frontends.python.discovery import Found
 from flowcharts.frontends.python.imports import (
     Class,
-    FromImport,
-    ModuleImport,
     Scope,
+    from_import,
     import_candidates,
+    module_import,
 )
 from flowcharts.frontends.python.nodes import always_true
 from flowcharts.frontends.python.source import Source, identifier
@@ -130,12 +130,12 @@ class Resolver:
             if name.type == "aliased_import":
                 dotted, alias = name.child_by_field_name("name"), name.child_by_field_name("alias")
                 if dotted is not None and alias is not None:
-                    target = _text(dotted)
-                    scope.bind(_text(alias), ModuleImport(target, frozenset({target}), certain))
+                    binding = module_import(_text(dotted), aliased=True, certain=certain)
+                    scope.bind(_text(alias), binding)
             elif name.type == "dotted_name":
-                parts = _text(name).split(".")
-                reachable = frozenset(".".join(parts[:i]) for i in range(1, len(parts) + 1))
-                scope.bind(parts[0], ModuleImport(parts[0], reachable, certain))
+                dotted = _text(name)
+                binding = module_import(dotted, aliased=False, certain=certain)
+                scope.bind(dotted.partition(".")[0], binding)
 
     def _import_from(self, stmt: Node, scope: Scope) -> None:
         source = stmt.child_by_field_name("module_name")
@@ -147,7 +147,7 @@ class Resolver:
             if name.type == "aliased_import":
                 original = name.child_by_field_name("name") or name
                 bound = name.child_by_field_name("alias") or original
-            scope.bind(_text(bound), FromImport(module, _text(original)))
+            scope.bind(_text(bound), from_import(module, _text(original)))
 
     def _from_module(self, source: Node) -> str | None:
         """The absolute module of ``from SOURCE import …``, or ``None`` above the top."""

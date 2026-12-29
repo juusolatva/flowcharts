@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 import pytest
 
 from flowcharts.calls import link, resolved_edges
+from flowcharts.frontends.base import MAX_CANDIDATES, MAX_NAME
 from flowcharts.frontends.go import GoFrontend
 from flowcharts.frontends.go.calls import package_module_name
 from flowcharts.frontends.go.imports import import_candidates, parse_imports
@@ -391,3 +392,21 @@ def test_escaped_interpreted_import_and_raw_import():
             ("./\\x61uth", "Login"),
         ],
     )
+
+
+def test_candidates_through_an_import_are_limited():
+    path = "/".join(f"d{i}" for i in range(50))
+    refs = import_candidates([path], "F")
+    assert len(refs) == MAX_CANDIDATES
+    assert refs[0] == CallRef(path, "F")  # the longest suffixes are kept
+    assert len(import_candidates([f"a{i}/b" for i in range(50)], "F")) == MAX_CANDIDATES
+
+
+def test_overlong_import_paths_are_not_resolved():
+    longest = "a/" * (MAX_NAME // 2 - 1) + "bc"
+    doc = parse_go(
+        f'package m\nimport x "{longest}"\nimport y "{longest}d"\nfunc f() {{ x.F(); y.F() }}'
+    )
+    x, y = candidates_of(fn(doc, "f"))
+    assert x[1][0] == (longest, "F")
+    assert y == ("y.F", [])

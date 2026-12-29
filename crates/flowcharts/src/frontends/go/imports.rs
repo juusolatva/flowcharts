@@ -5,10 +5,11 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::frontends::source::Source;
 use crate::frontends::syntax::field;
+use crate::frontends::{MAX_CANDIDATES, is_overlong};
 use crate::ir::CallRef;
 
 /// The local name and the path of an `import_spec`. Blank (`_`) and dot (`.`) imports have no
-/// name to call through.
+/// name to call through, and overlong paths are not resolved.
 pub fn alias_and_path(spec: Node<'_>, src: &Source) -> Option<(String, String)> {
     let path_node = field(spec, "path")?;
     let raw = src.raw(path_node);
@@ -21,7 +22,7 @@ pub fn alias_and_path(spec: Node<'_>, src: &Source) -> Option<(String, String)> 
         Some(name) => src.raw(name).to_owned(),
         None => default_alias(&path)?.to_owned(),
     };
-    (!path.is_empty() && !alias.is_empty()).then_some((alias, path))
+    (!path.is_empty() && !is_overlong(&path) && !alias.is_empty()).then_some((alias, path))
 }
 
 /// The value of an interpreted string literal's contents. An invalid escape is kept as written.
@@ -99,7 +100,8 @@ fn is_major_version(segment: &str) -> bool {
 }
 
 /// Candidates for `qualname` in any of `paths`: every suffix of each path, the longest first
-/// (`go.mod` is not read), then `./<alias>` for a package at the scan root.
+/// (`go.mod` is not read), then `./<alias>` for a package at the scan root. Only
+/// the first [`MAX_CANDIDATES`] are made.
 pub fn candidates(paths: &[String], qualname: &str) -> Vec<CallRef> {
     let mut out: Vec<CallRef> = Vec::new();
     for path in paths {
@@ -111,6 +113,9 @@ pub fn candidates(paths: &[String], qualname: &str) -> Vec<CallRef> {
             let candidate = CallRef::new(module, qualname);
             if !out.contains(&candidate) {
                 out.push(candidate);
+            }
+            if out.len() == MAX_CANDIDATES {
+                return out;
             }
         }
     }
