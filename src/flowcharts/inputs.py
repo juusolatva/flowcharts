@@ -75,7 +75,7 @@ def _walk(top: Path, excludes: list[str], errors: list[str]) -> list[Input]:
         for name in filenames:
             path = directory / name
             rel = rel_dir / name
-            if _charted(path, rel, extensions, excludes):
+            if _charted(path, rel, extensions, excludes) and not _leads_outside(path, top):
                 key = rel.parent / PurePosixPath(name).stem
                 found.append((rel.parts, Input(path, key, explicit=False)))
     found.sort(key=lambda item: item[0])
@@ -101,6 +101,12 @@ def _charted(
     if path.name.startswith(".") or path.suffix.lower() not in extensions:
         return False
     return path.is_file() and not _excluded(rel, False, excludes)
+
+
+def _leads_outside(path: Path, top: Path) -> bool:
+    """Whether a walked file is a symlink to a file outside the walked directory. A checkout
+    could use one to bring another file on the machine into its charts."""
+    return path.is_symlink() and not path.resolve().is_relative_to(top.resolve())
 
 
 def _excluded(rel: PurePosixPath, is_dir: bool, excludes: list[str]) -> bool:

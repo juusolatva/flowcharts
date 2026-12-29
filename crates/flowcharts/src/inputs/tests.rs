@@ -111,15 +111,26 @@ fn problems_with_paths() {
 
 #[cfg(unix)]
 #[test]
-fn links_to_files_are_charted_and_links_to_directories_are_not_walked() {
+fn links_are_charted_only_to_files_in_the_walked_directory() {
     use std::os::unix::fs::symlink;
-    let root = tree(&["real/m.py", "src/a.py"]);
+    let root = tree(&[
+        "real/m.py",
+        "src/a.py",
+        "src/.hidden/h.py",
+        "src-other/o.py",
+    ]);
     let src = root.path().join("src");
     symlink(root.path().join("real"), src.join("dir")).unwrap();
-    symlink(root.path().join("real/m.py"), src.join("l.py")).unwrap();
+    symlink(".hidden/h.py", src.join("inside.py")).unwrap();
+    symlink(root.path().join("real/m.py"), src.join("outside.py")).unwrap();
+    symlink("../src-other/o.py", src.join("relative.py")).unwrap();
+    symlink("outside.py", src.join("chain.py")).unwrap();
     symlink(root.path().join("gone.py"), src.join("broken.py")).unwrap();
-    assert_eq!(walk(&src, &[]), ["a", "l"]);
+    assert_eq!(walk(&src, &[]), ["a", "inside"]);
     assert_eq!(walk(&src.join("dir"), &[]), ["m"]); // named directly
+    assert_eq!(walk(&src.join("outside.py"), &[]), ["outside"]);
+    symlink(&src, root.path().join("ln")).unwrap();
+    assert_eq!(walk(&root.path().join("ln"), &[]), ["a", "inside"]);
 }
 
 #[cfg(unix)]

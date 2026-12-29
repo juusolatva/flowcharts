@@ -44,10 +44,24 @@ def test_hidden_pycache_and_dir_symlinks_skipped(tmp_path):
     assert keys(expand([tmp_path / "src"], [])) == ["ok"]
 
 
-def test_file_symlink_to_regular_file_is_charted(tmp_path):
+def test_file_symlinks_are_charted_when_they_stay_in_the_walked_directory(tmp_path):
+    # A checkout must not pull in files from elsewhere on the machine.
+    tree(tmp_path, "real/m.py", "src/a.py", "src/.hidden/h.py", "src-other/o.py")
+    src = tmp_path / "src"
+    (src / "inside.py").symlink_to(Path(".hidden/h.py"))
+    (src / "outside.py").symlink_to(tmp_path / "real/m.py")
+    (src / "relative.py").symlink_to(Path("../src-other/o.py"))
+    (src / "chain.py").symlink_to(Path("outside.py"))
+    assert keys(expand([src], [])) == ["a", "inside"]
+    (tmp_path / "ln").symlink_to(src, target_is_directory=True)
+    assert keys(expand([tmp_path / "ln"], [])) == ["a", "inside"]
+
+
+def test_file_symlink_named_directly_is_charted(tmp_path):
     tree(tmp_path, "real/m.py", "src/a.py")
-    (tmp_path / "src/l.py").symlink_to(tmp_path / "real/m.py")
-    assert keys(expand([tmp_path / "src"], [])) == ["a", "l"]
+    link = tmp_path / "src/l.py"
+    link.symlink_to(tmp_path / "real/m.py")
+    assert keys(expand([link], [])) == ["l"]
 
 
 def test_hidden_directory_argument_is_walked(tmp_path):
