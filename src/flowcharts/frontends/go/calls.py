@@ -11,7 +11,12 @@ from tree_sitter import Node
 from flowcharts.cfg.model import CallSite
 from flowcharts.frontends.go.discovery import Found, package_name
 from flowcharts.frontends.go.imports import import_candidates, parse_imports
-from flowcharts.frontends.go.nodes import is_call_node, name_text, param_list_names
+from flowcharts.frontends.go.nodes import (
+    is_call_node,
+    name_text,
+    package_shadowed,
+    param_list_names,
+)
 from flowcharts.frontends.go.source import Source, named
 from flowcharts.ir import CallRef
 
@@ -97,6 +102,7 @@ class Resolver:
         self.functions = functions
         self.module_name = module_name
         self.src = src
+        self.package_shadowed = package_shadowed(root)
         self._imports = parse_imports(root)
         self._by_id = {f.node.id: f for f in functions}
         self._params = {f.node.id: _shadowed_params(f.node) for f in functions}
