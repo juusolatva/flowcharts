@@ -233,7 +233,8 @@ def test_keys_differing_only_in_case_collide():
 def test_exact_same_key_message_does_not_mention_case():
     same = [inp("a/x.py", "x"), inp("b/x.py", "x")]
     assert collision_error(same) == (
-        f"error: output name collision: a/x.py and b/x.py both map to 'x'; {HINT}"
+        f"error: output name collision: {Path('a/x.py')} and {Path('b/x.py')} both map to 'x'; "
+        f"{HINT}"
     )
 
 
@@ -241,7 +242,8 @@ def test_case_only_prefix_collides():
     # A.py's function foo writes A/foo.svg; a/foo.py's module chart writes a/foo.svg.
     inputs = [inp("A.py", "A"), inp("a/foo.py", "a/foo")]
     assert collision_error(inputs) == (
-        "error: output name collision: A.py maps to 'A' and a/foo.py to 'a/foo', which would "
+        f"error: output name collision: A.py maps to 'A' and {Path('a/foo.py')} to 'a/foo', "
+        "which would "
         f"share the directory 'A' (the names differ only in case); {HINT}"
     )
 
