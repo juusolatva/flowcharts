@@ -14,7 +14,7 @@ class LayoutError(Exception):
     """A layout failure that can be displayed without ending the engine session."""
 
 
-def graphviz_layout(dot_source: str, *, dot: str = "dot") -> dict[str, Any]:
+def graphviz_layout(dot_source: str, *, dot: str | None = None) -> dict[str, Any]:
     try:
         output = run_dot(dot_source, "json", timeout=LAYOUT_TIMEOUT, dot=dot)
     except DotNotFound:

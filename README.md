@@ -26,7 +26,7 @@ sudo apt install graphviz     # Debian/Ubuntu
 brew install graphviz         # macOS
 ```
 
-On Windows, install it from <https://graphviz.org/download/> and make sure its `bin` folder is on `PATH` (`dot -V` in a new terminal).
+On Windows, install it from <https://graphviz.org/download/> and make sure its `bin` folder is on `PATH` (`dot -V` in a new terminal). `dot` is only looked up in the absolute directories on `PATH`, never in the current directory, which may be a checkout you don't trust.
 
 JSON, DOT and Mermaid output work without Graphviz.
 
@@ -60,7 +60,7 @@ uv run flowcharts src/ --no-module                     # functions only
 
 Put the input paths **before** options that take several values (`-f`, `--function`, `--exclude`).
 
-A directory is walked recursively. Only files with a supported extension (`.py`, `.go`) are charted; hidden files and directories, `__pycache__`, `vendor` and directory symlinks are skipped.
+A directory is walked recursively. Only files with a supported extension (`.py`, `.go`) are charted; hidden files and directories, `__pycache__`, `vendor`, directory symlinks and Windows junctions are skipped.
 
 ### Module-level charts
 
@@ -95,7 +95,7 @@ Calls are resolved statically. For **Python**, this covers names defined in the 
 
 For **Go**, sibling `.go` files in the same directory share one package `module_name` (external `*_test` packages are isolated from the package under test), so unqualified calls resolve across files in the same package. Receiver method calls (`r.Method()`), standard and aliased imports (matched by longest path suffix without reading `go.mod`, stripping `/vN` major-version suffixes for default aliases), and generic call instantiations are resolved; parameters and named returns shadow package/import names.
 
-Not resolved in Python: shadowing by local assignment or `for`/`with`/`except` targets, inheritance, decorators that replace functions, `getattr` and other dynamic calls, star imports, `global`/`nonlocal` rebinding, and calls through instance attributes other than `self.method`/`cls.method`. Not resolved in Go: interface dispatch, embedded-struct method promotion, dot imports, and calls through arbitrary local variables or struct fields. Unresolved calls are still listed, with no target.
+Not resolved in Python: shadowing by local assignment or `for`/`with`/`except` targets, inheritance, decorators that replace functions, `getattr` and other dynamic calls, star imports, `global`/`nonlocal` rebinding, and calls through instance attributes other than `self.method`/`cls.method`. Not resolved in Go: interface dispatch, embedded-struct method promotion, dot imports, and calls through arbitrary local variables or struct fields. Unresolved calls are still listed, with no target. To keep crafted files from exhausting memory, a call through imports gets at most 32 candidates, and imported paths and attribute chains longer than 256 characters are not resolved.
 
 ### Exit codes
 

@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -231,7 +233,8 @@ def test_keys_differing_only_in_case_collide():
 def test_exact_same_key_message_does_not_mention_case():
     same = [inp("a/x.py", "x"), inp("b/x.py", "x")]
     assert collision_error(same) == (
-        f"error: output name collision: a/x.py and b/x.py both map to 'x'; {HINT}"
+        f"error: output name collision: {Path('a/x.py')} and {Path('b/x.py')} both map to 'x'; "
+        f"{HINT}"
     )
 
 
@@ -239,7 +242,8 @@ def test_case_only_prefix_collides():
     # A.py's function foo writes A/foo.svg; a/foo.py's module chart writes a/foo.svg.
     inputs = [inp("A.py", "A"), inp("a/foo.py", "a/foo")]
     assert collision_error(inputs) == (
-        "error: output name collision: A.py maps to 'A' and a/foo.py to 'a/foo', which would "
+        f"error: output name collision: A.py maps to 'A' and {Path('a/foo.py')} to 'a/foo', "
+        "which would "
         f"share the directory 'A' (the names differ only in case); {HINT}"
     )
 
@@ -273,3 +277,18 @@ def test_same_stem_across_languages_collides(tmp_path):
     tree(tmp_path, "foo.py", "foo.go")
     msg = present(collision_error(expand([tmp_path], []).inputs))
     assert "both map to 'foo'" in msg
+
+
+def test_junctions_are_not_walked(tmp_path, monkeypatch):
+    # Only Windows has junctions, and they are not symlinks to `Path.is_symlink`.
+    tree(tmp_path, "ok.py", "loop/x.py")
+    monkeypatch.setattr(Path, "is_junction", lambda path: path.name == "loop")
+    assert keys(expand([tmp_path], [])) == ["ok"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="junctions only exist on Windows")
+def test_a_junction_to_a_parent_directory_does_not_loop(tmp_path):
+    tree(tmp_path, "walk/ok.py")
+    walk = tmp_path / "walk"
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(walk / "loop"), str(walk)], check=True)
+    assert keys(expand([walk], [])) == ["ok"]

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 
+from flowcharts.frontends.base import MAX_CANDIDATES, MAX_NAME
 from flowcharts.ir import CallRef
 
 
@@ -27,6 +30,23 @@ class ModuleImport:
 
 
 type Binding = FromImport | ModuleImport
+
+
+def from_import(module: str, name: str) -> FromImport | None:
+    """The binding of ``from module import name``, or ``None`` when it is too long to resolve."""
+    return FromImport(module, name) if len(f"{module}.{name}") <= MAX_NAME else None
+
+
+def module_import(dotted: str, *, aliased: bool, certain: bool) -> ModuleImport | None:
+    """The binding of ``import dotted`` (or ``import dotted as z``), or ``None`` when it is too
+    long to resolve."""
+    if len(dotted) > MAX_NAME:
+        return None
+    if aliased:
+        return ModuleImport(dotted, frozenset({dotted}), certain)
+    parts = dotted.split(".")
+    reachable = frozenset(".".join(parts[:i]) for i in range(1, len(parts) + 1))
+    return ModuleImport(parts[0], reachable, certain)
 
 
 @dataclass
@@ -54,27 +74,44 @@ class Scope:
     def define(self, name: str, kind: str, qualname: str) -> None:
         self.definitions.setdefault(name, (kind, qualname))
 
-    def bind(self, name: str, binding: Binding) -> None:
-        self.imports.setdefault(name, []).append(binding)
+    def bind(self, name: str, binding: Binding | None) -> None:
+        """Bind ``name`` to an import, or with ``None`` to one that cannot be resolved (it still
+        hides the name in outer scopes)."""
+        bindings = self.imports.setdefault(name, [])
+        if binding is not None:
+            bindings.append(binding)
 
 
 def import_candidates(bindings: list[Binding], rest: list[str]) -> list[CallRef]:
     """Candidates through the imports binding one name, in source order. Each import counts
     on its own (it may sit in one branch of a ``try`` or ``if``), but the ``import`` bindings
     of one package come together, the longest module first: with ``import a.b`` and
-    ``import a.c``, ``a.c.f()`` must try ``a.c`` before ``a``."""
+    ``import a.c``, ``a.c.f()`` must try ``a.c`` before ``a``. Only the first
+    ``MAX_CANDIDATES`` different ones are kept, and an overlong ``rest`` gives none."""
+    if len(".".join(rest)) > MAX_NAME:
+        return []
+    return list(islice(_unique(_candidates(bindings, rest)), MAX_CANDIDATES))
+
+
+def _unique(refs: Iterator[CallRef]) -> Iterator[CallRef]:
+    seen: set[CallRef] = set()
+    for ref in refs:
+        if ref not in seen:
+            seen.add(ref)
+            yield ref
+
+
+def _candidates(bindings: list[Binding], rest: list[str]) -> Iterator[CallRef]:
     packages: dict[str, list[ModuleImport]] = {}
     for binding in bindings:
         if isinstance(binding, ModuleImport):
             packages.setdefault(binding.base, []).append(binding)
-    out: list[CallRef] = []
     for binding in bindings:
         match binding:
             case FromImport():
-                out += _through(binding, rest)
+                yield from _through(binding, rest)
             case ModuleImport(base) if base in packages:
-                out += _package_candidates(packages.pop(base), rest)
-    return out
+                yield from _package_candidates(packages.pop(base), rest)
 
 
 def _package_candidates(modules: list[ModuleImport], rest: list[str]) -> list[CallRef]:

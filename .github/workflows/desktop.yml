@@ -85,10 +85,11 @@ jobs:
           retention-days: 7
 
       # Plus the output line endings, which only Windows text mode would change.
-      - name: Test worker protocol and transport
+      - name: Test worker protocol, transport, Graphviz lookup and directory walks
         run: >-
           uv run --locked --no-build --no-sync
           pytest tests/test_desktop_worker.py tests/test_desktop_transport.py
+          tests/test_dot_runner.py tests/test_inputs.py
           "tests/test_output.py::test_text_outputs_use_lf_line_endings_on_every_platform" -q
 
   package:

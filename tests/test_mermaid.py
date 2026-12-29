@@ -34,3 +34,8 @@ def test_exception_edges_are_dashed():
     out = to_mermaid(chart_of("def f():\n    try:\n        a()\n    except E:\n        h()\n"))
     assert out.count('-.->|"exception"|') == 1
     assert '-->|"exception"|' not in out
+
+
+def test_control_characters_are_shown_as_escapes():  # `cat f.mmd` must not drive the terminal
+    out = to_mermaid(chart_of('def f():\n    g("\x1b]52;c;aGk=\x07\x7f\x9b é")\n'))
+    assert r"g(#34;\x1b]52;c;aGk=\x07\x7f\x9b é#34;)" in out

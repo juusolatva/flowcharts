@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 
 from tree_sitter import Node
 
+from flowcharts.frontends.base import MAX_CANDIDATES, MAX_NAME
 from flowcharts.frontends.go.nodes import name_text
 from flowcharts.frontends.go.source import named
 from flowcharts.ir import CallRef
@@ -30,7 +32,7 @@ _GO_ESCAPE = re.compile(
 
 def parse_imports(root: Node) -> dict[str, list[str]]:
     """Map local import aliases in ``root`` to imported Go paths in source order.
-    Blank (``_``) and dot (``.``) imports are skipped."""
+    Blank (``_``) and dot (``.``) imports and overlong paths are skipped."""
     bindings: dict[str, list[str]] = {}
     for spec in _all_import_specs(root):
         _record_spec(spec, bindings)
@@ -58,7 +60,7 @@ def _nodes_of_type(parent: Node, node_type: str) -> list[Node]:
 def _record_spec(spec: Node, bindings: dict[str, list[str]]) -> None:
     path_node = spec.child_by_field_name("path")
     import_path = _decode_import_path(path_node)
-    if not import_path:
+    if not import_path or len(import_path) > MAX_NAME:
         return
     alias = _spec_alias(spec, import_path)
     if not alias:
@@ -133,18 +135,22 @@ def _default_alias(import_path: str) -> str:
 
 def import_candidates(paths: list[str], qualname: str) -> list[CallRef]:
     """Emit suffix candidates longest-first for every import path bound to an alias, plus a
-    lowest-priority ``./<alias>`` fallback for imports targeting a scan-root Go package."""
-    refs: list[CallRef] = []
-    for raw_path in paths:
-        refs.extend(_candidates_for_path(raw_path, qualname))
-    return list(dict.fromkeys(refs))
+    lowest-priority ``./<alias>`` fallback for imports targeting a scan-root Go package. Only
+    the first ``MAX_CANDIDATES`` are made, and an overlong ``qualname`` gives none."""
+    if len(qualname) > MAX_NAME:
+        return []
+    refs: dict[CallRef, None] = {}
+    for ref in (ref for raw_path in paths for ref in _candidates_for_path(raw_path, qualname)):
+        refs[ref] = None
+        if len(refs) == MAX_CANDIDATES:
+            break
+    return list(refs)
 
 
-def _candidates_for_path(raw_path: str, qualname: str) -> list[CallRef]:
+def _candidates_for_path(raw_path: str, qualname: str) -> Iterator[CallRef]:
     norm = unicodedata.normalize("NFC", raw_path)
     segs = _path_segments(norm)
-    refs = [CallRef("/".join(segs[i:]), qualname) for i in range(len(segs))]
-    alias = _default_alias(norm)
-    if alias:
-        refs.append(CallRef(f"./{alias}", qualname))
-    return refs
+    for i in range(len(segs)):
+        yield CallRef("/".join(segs[i:]), qualname)
+    if alias := _default_alias(norm):
+        yield CallRef(f"./{alias}", qualname)

@@ -96,7 +96,7 @@ impl<'t> Resolver<'t> {
         });
         for (scope, name, binding) in bindings {
             let bound = &mut scopes.entry(scope).or_default().imports;
-            bound.entry(name).or_default().push(binding);
+            bound.entry(name).or_default().extend(binding);
         }
         Self {
             src,

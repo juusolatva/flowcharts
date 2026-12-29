@@ -75,3 +75,9 @@ def test_module_graph_name_is_quoted():
 @needs_dot
 def test_module_svg_title_keeps_brackets():
     assert b"<title>&lt;module&gt;</title>" in render(_module_chart(), "svg")
+
+
+def test_control_characters_are_shown_as_escapes():  # `cat f.dot` must not drive the terminal
+    out = to_dot(chart_of('def f():\n    g("\x1b]52;c;aGk=\x07\x7f\x9b é")\n'))
+    assert r"\\x1b]52;c;aGk=\\x07\\x7f\\x9b é" in out
+    assert not {"\x1b", "\x07", "\x7f", "\x9b"} & set(out)

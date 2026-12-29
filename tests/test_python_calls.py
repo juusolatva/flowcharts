@@ -4,6 +4,7 @@ from pathlib import PurePosixPath
 import pytest
 from conftest import present
 
+from flowcharts.frontends.base import MAX_CANDIDATES, MAX_NAME
 from flowcharts.frontends.python import PythonFrontend
 from flowcharts.frontends.python.calls import ModuleInfo, module_info
 from flowcharts.ir import ChartOptions
@@ -478,3 +479,49 @@ def test_names_are_nfkc_normalized_like_python():
     ]
     src = f"def {composed}(): pass\ndef f():\n    {decomposed}()\n"
     assert cands(src, "f", decomposed) == [("pkg.mod", composed)]
+
+
+def test_candidates_through_imports_are_limited():
+    chain = ".".join(f"a{i}" for i in range(50))
+    found = cands(f"from m import b\ndef f():\n    b.{chain}()\n", "f", f"b.{chain}")
+    assert len(found) == MAX_CANDIDATES
+    assert found[0] == ("m.b." + chain.rsplit(".", 1)[0], "a49")  # the longest modules are kept
+    imports = "".join(f"from m{i} import b\n" for i in range(50))
+    assert len(cands(f"{imports}def f():\n    b()\n", "f", "b")) == MAX_CANDIDATES
+
+
+@pytest.mark.parametrize(
+    "statement, limit",
+    [
+        ("import {} as b", MAX_NAME),
+        ("from {} import b", MAX_NAME - len(".b")),
+        ("from m import {} as b", MAX_NAME - len("m.")),
+    ],
+)
+def test_overlong_imports_are_not_resolved(statement, limit):
+    for length, resolved in ((limit, True), (limit + 1, False)):
+        src = f"{statement.format('x' * length)}\ndef f():\n    b.g()\n"
+        assert bool(cands(src, "f", "b.g")) == resolved
+
+
+def test_an_overlong_import_still_binds_its_name():
+    long = "x" * (MAX_NAME + 1)
+    src = f"import b\ndef f():\n    import b.{long}\n    b.g()\n"
+    assert cands(src, "f", "b.g") == []  # not the module's `b`
+
+
+def test_overlong_attribute_chains_are_not_resolved():
+    for length, resolved in ((MAX_NAME, True), (MAX_NAME + 1, False)):
+        callee = "b." + "x" * length
+        found = cands(f"import b\ndef f():\n    {callee}()\n", "f", callee)
+        assert bool(found) == resolved
+
+
+def test_repeated_imports_do_not_use_up_the_candidates():
+    src = "from a import f\n" * MAX_CANDIDATES + "from b import f\ndef g():\n    f()\n"
+    assert cands(src, "g", "f") == [
+        ("a", "f"),
+        ("a", "f.__init__"),
+        ("b", "f"),
+        ("b", "f.__init__"),
+    ]

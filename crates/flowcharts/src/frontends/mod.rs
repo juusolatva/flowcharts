@@ -20,6 +20,20 @@ pub static FRONTENDS: [&dyn Frontend; 2] = [&python::PythonFrontend, &go::GoFron
 /// recurse, so this bounds their stack; [`crate::pipeline`] runs them with enough of it.
 const MAX_NESTING: usize = 1000;
 
+/// How many candidates a call through imports gets; the first ones, which are tried first, are
+/// kept. One import can give every call through it a candidate per path segment, so without
+/// limits a small crafted file would need gigabytes. Real code stays far below this and
+/// [`MAX_NAME`].
+const MAX_CANDIDATES: usize = 32;
+
+/// How many characters an imported path, or the attributes called on an import, may have for
+/// the call to be resolved.
+const MAX_NAME: usize = 256;
+
+fn is_overlong(name: &str) -> bool {
+    name.chars().count() > MAX_NAME
+}
+
 pub trait Frontend: Sync {
     fn language(&self) -> &'static str;
 

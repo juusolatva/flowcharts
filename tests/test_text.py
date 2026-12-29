@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from flowcharts.text import display, escape_surrogates
+from flowcharts.text import display, escape_controls, escape_surrogates
 
 
 @pytest.mark.parametrize(
@@ -19,6 +19,11 @@ from flowcharts.text import display, escape_surrogates
 )
 def test_display(text, shown):
     assert display(text) == shown
+
+
+def test_escape_controls_keeps_other_characters():
+    assert escape_controls("\x1b[0m\x07\x9b") == "\\x1b[0m\\x07\\x9b"
+    assert escape_controls("é 👩\u200d💻 \\x1b") == "é 👩\u200d💻 \\x1b"
 
 
 def test_escape_surrogates_keeps_json_reversible():
