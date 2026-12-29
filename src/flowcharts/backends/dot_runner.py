@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
+import sys
 from collections.abc import Callable
+from pathlib import Path
 
 type Warn = Callable[[str], None]
 
@@ -21,15 +25,33 @@ class DotFailed(Exception):
     """``dot`` could not render the graph; the message can be shown to the user."""
 
 
+def find_dot() -> str:
+    """The absolute path of the first ``dot`` on ``PATH``; raises `DotNotFound` without one.
+    Only absolute ``PATH`` entries count: the current directory may be an untrusted checkout
+    with its own ``dot``, and Windows (`shutil.which` too) would look there first."""
+    name = "dot.exe" if sys.platform == "win32" else "dot"
+    for entry in os.environ.get("PATH", os.defpath).split(os.pathsep):
+        directory = Path(entry.strip('"') if sys.platform == "win32" else entry)
+        if directory.is_absolute() and (dot := shutil.which(str(directory / name))):
+            return dot
+    raise DotNotFound
+
+
 def run_dot(
-    dot_source: str, fmt: str, *, timeout: float, dot: str = "dot", warn: Warn | None = None
+    dot_source: str,
+    fmt: str,
+    *,
+    timeout: float,
+    dot: str | None = None,
+    warn: Warn | None = None,
 ) -> bytes:
-    """``dot -T<fmt>`` on ``dot_source``. Raises `DotNotFound` or `DotFailed`. Graphviz can
+    """``dot -T<fmt>`` on ``dot_source``, with the ``dot`` on ``PATH`` by default. Raises `DotNotFound` or `DotFailed`. Graphviz can
     succeed and still report problems (such as scaling down a large bitmap); each such line
     is passed to ``warn``."""
+    program = find_dot() if dot is None else dot
     try:
         result = subprocess.run(
-            [dot, f"-T{fmt}"],
+            [program, f"-T{fmt}"],
             input=dot_source.encode("utf-8"),
             capture_output=True,
             timeout=timeout,
