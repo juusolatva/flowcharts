@@ -1,7 +1,9 @@
 //! Parse the inputs of a run and link their calls. It prints nothing.
 
-use std::fs;
+use std::fs::File;
+use std::io::{self, Read as _};
 use std::num::NonZero;
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
@@ -13,6 +15,10 @@ use crate::ir::ChartOptions;
 /// Enough for the frontends' nesting limit, in debug builds too. Only what is used is
 /// allocated.
 const STACK_SIZE: usize = 256 << 20;
+
+/// The largest source file that is read. Parsing takes many times a file's size in memory, so a
+/// crafted file could exhaust it.
+const MAX_SOURCE_BYTES: u64 = 8 << 20;
 
 #[derive(Debug, Default)]
 pub struct Parsed {
@@ -95,17 +101,30 @@ fn parse_in_parallel(
 
 fn parse_file(input: &Input, options: &ChartOptions) -> Result<ParseResult, SourceError> {
     let frontend = frontend_for_path(&input.path)?;
-    let source = fs::read(&input.path).map_err(|err| {
+    let source = read_limited(&input.path).map_err(|err| {
         let message = match err.kind() {
-            std::io::ErrorKind::NotFound => "no such file".into(),
+            io::ErrorKind::NotFound => "no such file".into(),
             _ => reason(&err),
         };
         SourceError::new(&input.path, message)
     })?;
+    if source.len() as u64 > MAX_SOURCE_BYTES {
+        let message = format!("file is larger than {} MiB", MAX_SOURCE_BYTES >> 20);
+        return Err(SourceError::new(&input.path, message));
+    }
     let file = SourceFile {
         bytes: &source,
         path: &input.path,
         key: &input.key,
     };
     frontend.parse(&file, options)
+}
+
+/// Read a file, or one byte more than the limit of a larger one. Its size is not asked for
+/// first: a device has none.
+fn read_limited(path: &Path) -> io::Result<Vec<u8>> {
+    let mut source = Vec::new();
+    let file = File::open(path)?;
+    file.take(MAX_SOURCE_BYTES + 1).read_to_end(&mut source)?;
+    Ok(source)
 }

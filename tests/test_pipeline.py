@@ -1,5 +1,8 @@
 from pathlib import Path, PurePosixPath
 
+import pytest
+
+from flowcharts import pipeline
 from flowcharts.inputs import Input
 from flowcharts.ir import ChartOptions
 from flowcharts.pipeline import parse_all
@@ -58,3 +61,22 @@ def test_parse_all_links_go_package_and_mixed_languages(tmp_path):
     assert go_call.target is not None
     assert (go_call.target.module, go_call.target.qualname) == ("internal/auth", "signToken")
     assert parsed.results[2][1].document.language == "python"
+
+
+def test_parse_all_skips_files_over_the_size_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "MAX_SOURCE_BYTES", 1024 * 1024)
+    text = b"def f():\n    pass\n"
+    fits, large = tmp_path / "fits.py", tmp_path / "large.py"
+    fits.write_bytes(text.ljust(1024 * 1024, b"\n"))
+    large.write_bytes(text.ljust(1024 * 1024 + 1, b"\n"))
+    parsed = parse_all([item(large, "large"), item(fits, "fits")], ChartOptions())
+    assert parsed.read_errors == [f"{large}: error: file is larger than 1 MiB"]
+    assert [i.path for i, _ in parsed.results] == [fits]
+
+
+@pytest.mark.skipif(not Path("/dev/zero").exists(), reason="needs /dev/zero")
+def test_parse_all_stops_reading_at_the_size_limit(tmp_path):
+    endless = tmp_path / "endless.go"
+    endless.symlink_to("/dev/zero")
+    parsed = parse_all([item(endless, "endless")], ChartOptions())
+    assert parsed.read_errors == [f"{endless}: error: file is larger than 8 MiB"]

@@ -151,7 +151,9 @@ replaceable engine interface.
 
 A function that does not parse is skipped with a warning such as `mod.py:12: warning: syntax error in 'broken'; function skipped`, and every other function in the file is still charted. A syntax error outside every function gives `warning: syntax error outside functions; nearby code may be missing`, and the file gets no module chart. A top-level `break`/`continue` outside a loop skips only the module chart (`warning: syntax error in module code; module chart skipped`). Any of these warnings makes the exit code 1. `--function` accepts skipped names, so selecting only valid functions gives exit 0.
 
-### Size limit
+### Size limits
+
+A source file larger than 8 MiB is not read, because parsing takes far more memory than the file itself: it is reported with `big.go: error: file is larger than 8 MiB`, the rest of the run continues, and the exit code is 1. The limit is per file; a run of very many files still needs memory for all of them.
 
 Each `finally` body is drawn once for every way out of its `try`, so cleanup nested inside cleanup multiplies a chart's size. A chart is cut off at 10,000 nodes or 40,000 edges: that function is skipped with `mod.py:3: warning: 'f' is too large to chart (more than 10000 nodes); function skipped` (or `more than 40000 edges`) (or the module chart with `warning: module code is too large to chart …; module chart skipped`), and the rest of the file is still charted. Real code stays far below the limit; the largest function among 56,000 charts of an installed Python library has 517 nodes. Like the other skip warnings, it makes the exit code 1.
 
