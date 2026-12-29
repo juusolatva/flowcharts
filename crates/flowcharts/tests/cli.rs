@@ -276,3 +276,19 @@ fn odd_file_names_are_kept_in_json_and_escaped_in_messages() {
     assert!(text.contains(r#""source": "src/bad-\udcff.py""#));
     assert!(text.contains(r#""label": "module bad-\\xff""#));
 }
+
+#[test]
+fn a_file_over_the_size_limit_does_not_stop_the_others() {
+    let limit = 8 << 20;
+    let code = "def f(): pass\n";
+    let fits = format!("{code}{}", "\n".repeat(limit - code.len()));
+    let large = format!("{fits}\n");
+    let root = project(&[("src/fits.py", &fits), ("src/large.py", &large)]);
+    let done = run(root.path(), &["src"]);
+    assert_eq!(done.code, Some(1));
+    let path = Path::new("src").join("large.py");
+    let message = format!("{}: error: file is larger than 8 MiB\n", path.display());
+    assert_eq!(done.messages, message);
+    assert_eq!(names(&json(root.path(), "fits.json")), ["f"]);
+    assert!(!root.path().join("out/large.json").exists());
+}

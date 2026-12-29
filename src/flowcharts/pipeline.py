@@ -11,6 +11,10 @@ from flowcharts.frontends.base import ParseResult
 from flowcharts.inputs import Input
 from flowcharts.ir import ChartOptions
 
+# Parsing takes a few hundred times a file's size in memory, so a crafted file could exhaust it.
+# The largest Go files seen in real code (generated tables) are around 6 MB.
+MAX_SOURCE_BYTES = 8 * 1024 * 1024
+
 
 @dataclass(frozen=True)
 class Parsed:
@@ -42,9 +46,12 @@ def parse_all(inputs: list[Input], options: ChartOptions) -> Parsed:
 def _parse_file(path: Path, options: ChartOptions, key: PurePosixPath) -> ParseResult:
     frontend = frontend_for_path(path)
     try:
-        source = path.read_bytes()
+        with path.open("rb") as file:
+            source = file.read(MAX_SOURCE_BYTES + 1)  # not by stat(): a device has no size
     except FileNotFoundError:
         raise SourceError(str(path), "no such file") from None
     except OSError as err:
         raise SourceError(str(path), err.strerror or str(err)) from None
+    if len(source) > MAX_SOURCE_BYTES:
+        raise SourceError(str(path), f"file is larger than {MAX_SOURCE_BYTES >> 20} MiB")
     return frontend.parse(source, str(path), options, key)

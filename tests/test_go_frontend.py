@@ -6,8 +6,8 @@ from conftest import assert_graph_integrity
 from flowcharts.backends import dot, mermaid
 from flowcharts.cfg import builder
 from flowcharts.frontends.base import ParseResult, SourceError
-from flowcharts.frontends.go import GoFrontend
-from flowcharts.ir import ChartOptions
+from flowcharts.frontends.go import GoFrontend, calls, nodes, statements
+from flowcharts.ir import ChartOptions, NodeKind
 from flowcharts.serialize import from_json, to_json
 
 
@@ -129,3 +129,28 @@ def test_json_round_trip_and_determinism():
     assert dot.to_dot(c1) == dot.to_dot(c2)
     assert mermaid.to_mermaid(c1) == mermaid.to_mermaid(c2)
     assert_graph_integrity(c1)
+
+
+def test_package_level_shadowing_reaches_every_function():
+    text = """
+        package p
+        func panic(v any) {}
+        func f() { panic(1) }
+        func g() { panic(2) }
+    """
+    charts = {f.qualname: f for f in parse(text).document.functions}
+    for name in ("f", "g"):
+        kinds = {n.kind for n in charts[name].nodes}
+        assert NodeKind.RAISE not in kinds
+        assert NodeKind.END in kinds
+
+
+def test_package_declarations_are_scanned_once_per_file(monkeypatch):
+    # Once per function made the time to chart a file grow with the square of its size.
+    scans = []
+    scan = nodes.package_shadowed
+    for module in (calls, statements):
+        monkeypatch.setattr(module, "package_shadowed", lambda r: (scans.append(r), scan(r))[1])
+    functions = parse("package p\n" + "func f() {}\n" * 20).document.functions
+    assert len(functions) == 20
+    assert len(scans) == 1

@@ -92,6 +92,8 @@ in the README: when walking a directory, a pattern without `/` matches names at 
 with `/` matches the path relative to the directory, and a trailing `/` matches directories
 only. A pattern must not be empty after removing trailing `/` and must not contain NUL.
 
+A source file over 8 MiB is not read. Like any unreadable file, it gets an entry with an `error`.
+
 The options and exclusions of the last successful `open` stay in force for `refresh`. A failed
 `open` leaves the previous workspace, its options and its generation in place.
 
@@ -135,7 +137,7 @@ may be negative. No layout fields are added to semantic documents.
 
 Layout is cached per chart until the workspace changes. The worker invokes `dot` without a
 shell and with a 30-second timeout. `layout_error` reports missing Graphviz, failed layout,
-timeout or invalid output; failed layouts are not cached.
+timeout, invalid output or a layout over 64 MiB (the GUI keeps all of its shapes in memory); failed layouts are not cached.
 
 Other errors: `no_workspace`, `unknown_method`, `not_found`, `stale_generation`,
 `internal_error`.

@@ -31,14 +31,15 @@ from flowcharts.frontends.go.nodes import (
     decl_names,
     expr_list_names,
     field_text,
-    initial_shadowed,
     is_always_true,
     is_hidden_step,
     is_panic_call,
     label_target,
     labeled_inner,
     name_text,
+    package_shadowed,
     root_of,
+    signature_shadowed,
 )
 from flowcharts.frontends.go.source import Source, named
 from flowcharts.ir import ChartOptions, NodeKind, SourceLocation
@@ -51,10 +52,10 @@ def convert_body(
     resolver: Resolver | None = None,
 ) -> Block:
     """The function or method body as model statements."""
-    shadowed = initial_shadowed(func, root_of(func))
     scope = resolver.scope_for(func) if resolver is not None else None
+    package = resolver.package_shadowed if resolver is not None else package_shadowed(root_of(func))
     return _Converter(src, options, resolver, scope).block(
-        func.child_by_field_name("body"), shadowed
+        func.child_by_field_name("body"), package | signature_shadowed(func)
     )
 
 

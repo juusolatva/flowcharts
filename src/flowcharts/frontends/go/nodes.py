@@ -144,10 +144,18 @@ def param_list_names(node: Node | None) -> set[str]:
     return names
 
 
-def initial_shadowed(func: Node, root: Node) -> frozenset[str]:
+def package_shadowed(root: Node) -> frozenset[str]:
+    """The built-ins that the file's package-level declarations shadow. It reads all of them,
+    so call it once per file, not once per function."""
     names: set[str] = set()
     for child in named(root):
         names.update(decl_names(child))
+    return frozenset(names & BUILTINS)
+
+
+def signature_shadowed(func: Node) -> frozenset[str]:
+    """The built-ins that the function's receiver, parameters and results shadow."""
+    names: set[str] = set()
     for field in ("receiver", "type_parameters", "parameters", "result"):
         names.update(param_list_names(func.child_by_field_name(field)))
     return frozenset(names & BUILTINS)

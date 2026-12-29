@@ -307,10 +307,14 @@ def test_real_layout_includes_native_drawing_geometry(tmp_path):
         ("timeout", "rendering took longer than 30 s"),
         ("exit", "bad graph"),
         ("invalid_json", "Graphviz returned invalid JSON layout data"),
+        ("too_large", "too large to show .its layout is over 1 MiB"),
     ],
 )
 def test_layout_process_errors_are_actionable(monkeypatch, failure, message):
+    from flowcharts.desktop import layout
     from flowcharts.desktop.layout import LayoutError, graphviz_layout
+
+    monkeypatch.setattr(layout, "MAX_LAYOUT_BYTES", 1024 * 1024)
 
     def run(*args, **kwargs):
         assert args[0] == ["custom-dot", "-Tjson"]
@@ -321,6 +325,8 @@ def test_layout_process_errors_are_actionable(monkeypatch, failure, message):
             raise subprocess.TimeoutExpired("dot", 30)
         if failure == "exit":
             return subprocess.CompletedProcess([], 1, b"", b"bad graph")
+        if failure == "too_large":
+            return subprocess.CompletedProcess([], 0, b"{}".ljust(1024 * 1024 + 1), b"")
         return subprocess.CompletedProcess([], 0, b"not json", b"")
 
     monkeypatch.setattr(subprocess, "run", run)
