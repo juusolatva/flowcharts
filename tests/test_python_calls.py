@@ -515,3 +515,13 @@ def test_overlong_attribute_chains_are_not_resolved():
         callee = "b." + "x" * length
         found = cands(f"import b\ndef f():\n    {callee}()\n", "f", callee)
         assert bool(found) == resolved
+
+
+def test_repeated_imports_do_not_use_up_the_candidates():
+    src = "from a import f\n" * MAX_CANDIDATES + "from b import f\ndef g():\n    f()\n"
+    assert cands(src, "g", "f") == [
+        ("a", "f"),
+        ("a", "f.__init__"),
+        ("b", "f"),
+        ("b", "f.__init__"),
+    ]

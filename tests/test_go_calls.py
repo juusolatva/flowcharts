@@ -410,3 +410,8 @@ def test_overlong_import_paths_are_not_resolved():
     x, y = candidates_of(fn(doc, "f"))
     assert x[1][0] == (longest, "F")
     assert y == ("y.F", [])
+
+
+def test_overlong_names_called_on_an_import_are_not_resolved():
+    assert import_candidates(["pkg"], "F" * MAX_NAME)
+    assert import_candidates(["pkg"], "F" * (MAX_NAME + 1)) == []

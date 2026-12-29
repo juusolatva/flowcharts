@@ -1,7 +1,7 @@
 //! Import bindings in a scope, and the call targets a call through them may reach.
 
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use tree_sitter::Node;
 
@@ -125,7 +125,7 @@ fn from_module(source: Node<'_>, module: &ModuleInfo, src: &Source) -> Option<Do
 /// Candidates through the imports binding one name, in source order. Each import counts on its
 /// own (it may sit in one branch of a `try` or `if`), but the `import` bindings of one package
 /// come together, the longest module first: with `import a.b` and `import a.c`, `a.c.f()` must
-/// try `a.c` before `a`. Only the first [`MAX_CANDIDATES`] are kept, and an overlong `rest`
+/// try `a.c` before `a`. Only the first [`MAX_CANDIDATES`] different ones are kept, and an overlong `rest`
 /// gives none.
 pub fn candidates(bindings: &[Binding], rest: &[String]) -> Vec<CallRef> {
     if is_overlong(&rest.join(".")) {
@@ -146,7 +146,9 @@ pub fn candidates(bindings: &[Binding], rest: &[String]) -> Vec<CallRef> {
         }
         Binding::Module(_) => Vec::new(),
     });
-    found.take(MAX_CANDIDATES).collect()
+    let mut seen = HashSet::new();
+    let different = found.filter(|candidate| seen.insert(candidate.clone()));
+    different.take(MAX_CANDIDATES).collect()
 }
 
 impl FromImport {

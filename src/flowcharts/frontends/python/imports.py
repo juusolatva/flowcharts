@@ -87,10 +87,18 @@ def import_candidates(bindings: list[Binding], rest: list[str]) -> list[CallRef]
     on its own (it may sit in one branch of a ``try`` or ``if``), but the ``import`` bindings
     of one package come together, the longest module first: with ``import a.b`` and
     ``import a.c``, ``a.c.f()`` must try ``a.c`` before ``a``. Only the first
-    ``MAX_CANDIDATES`` are kept, and an overlong ``rest`` gives none."""
+    ``MAX_CANDIDATES`` different ones are kept, and an overlong ``rest`` gives none."""
     if len(".".join(rest)) > MAX_NAME:
         return []
-    return list(islice(_candidates(bindings, rest), MAX_CANDIDATES))
+    return list(islice(_unique(_candidates(bindings, rest)), MAX_CANDIDATES))
+
+
+def _unique(refs: Iterator[CallRef]) -> Iterator[CallRef]:
+    seen: set[CallRef] = set()
+    for ref in refs:
+        if ref not in seen:
+            seen.add(ref)
+            yield ref
 
 
 def _candidates(bindings: list[Binding], rest: list[str]) -> Iterator[CallRef]:

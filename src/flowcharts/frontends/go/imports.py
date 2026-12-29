@@ -136,7 +136,9 @@ def _default_alias(import_path: str) -> str:
 def import_candidates(paths: list[str], qualname: str) -> list[CallRef]:
     """Emit suffix candidates longest-first for every import path bound to an alias, plus a
     lowest-priority ``./<alias>`` fallback for imports targeting a scan-root Go package. Only
-    the first ``MAX_CANDIDATES`` are made."""
+    the first ``MAX_CANDIDATES`` are made, and an overlong ``qualname`` gives none."""
+    if len(qualname) > MAX_NAME:
+        return []
     refs: dict[CallRef, None] = {}
     for ref in (ref for raw_path in paths for ref in _candidates_for_path(raw_path, qualname)):
         refs[ref] = None

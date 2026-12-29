@@ -101,9 +101,12 @@ fn is_major_version(segment: &str) -> bool {
 
 /// Candidates for `qualname` in any of `paths`: every suffix of each path, the longest first
 /// (`go.mod` is not read), then `./<alias>` for a package at the scan root. Only
-/// the first [`MAX_CANDIDATES`] are made.
+/// the first [`MAX_CANDIDATES`] are made, and an overlong `qualname` gives none.
 pub fn candidates(paths: &[String], qualname: &str) -> Vec<CallRef> {
     let mut out: Vec<CallRef> = Vec::new();
+    if is_overlong(qualname) {
+        return out;
+    }
     for path in paths {
         let path: String = path.nfc().collect();
         let segments = segments(&path);

@@ -7366,5 +7366,57 @@
    "  call f#L10C4 \"c.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
    "  call f#L11C4 \"c.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" c|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
   ]
+ },
+ {
+  "name": "repeated imports do not use up the candidates",
+  "path": "t.py",
+  "source": [
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from a import f",
+   "from b import f",
+   "def g():",
+   "    f()",
+   ""
+  ],
+  "expected": [
+   "module name: t",
+   "function g (g) 34:0-35:7",
+   "  start g#start 34:0-35:7 \"def g()\"",
+   "  end g#end - \"end\"",
+   "  process g#L35C4 35:4-35:7 \"f()\"",
+   "  g#start -> g#L35C4",
+   "  g#L35C4 -> g#end",
+   "  call g#L35C4 \"f\" a|f a|f.__init__ b|f b|f.__init__"
+  ]
  }
 ]
