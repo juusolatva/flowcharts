@@ -60,7 +60,7 @@ uv run flowcharts src/ --no-module                     # functions only
 
 Put the input paths **before** options that take several values (`-f`, `--function`, `--exclude`).
 
-A directory is walked recursively. Only files with a supported extension (`.py`, `.go`) are charted; hidden files and directories, `__pycache__`, `vendor`, directory symlinks and Windows junctions are skipped.
+A directory is walked recursively. Only files with a supported extension (`.py`, `.go`) are charted; hidden files and directories, `__pycache__`, `vendor`, directory symlinks, Windows junctions and symlinks to files outside the walked directory are skipped. A symlink named on the command line is followed.
 
 ### Module-level charts
 

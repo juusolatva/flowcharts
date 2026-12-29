@@ -203,13 +203,23 @@ impl Walk<'_> {
             && !self.excluded(relative, true)
     }
 
-    /// Whether a file is charted: a visible regular file (or a link to one) of a supported
-    /// language that no pattern excludes.
+    /// Whether a file is charted: a visible regular file (or a link to one in the walked
+    /// directory) of a supported language that no pattern excludes.
     fn charts(&self, relative: &Path) -> bool {
         !is_hidden(relative.file_name().unwrap_or_default())
             && frontend_for_path(relative).is_ok()
             && self.top.join(relative).is_file()
             && !self.excluded(relative, false)
+            && !self.leads_outside(relative)
+    }
+
+    /// Whether a file is a link to a file outside the walked directory. A checkout could use one
+    /// to bring another file on the machine into its charts.
+    fn leads_outside(&self, relative: &Path) -> bool {
+        let path = self.top.join(relative);
+        let inside =
+            || Ok::<_, io::Error>(path.canonicalize()?.starts_with(self.top.canonicalize()?));
+        path.is_symlink() && !inside().unwrap_or(false)
     }
 }
 
