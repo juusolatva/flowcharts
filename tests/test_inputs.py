@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -273,3 +275,18 @@ def test_same_stem_across_languages_collides(tmp_path):
     tree(tmp_path, "foo.py", "foo.go")
     msg = present(collision_error(expand([tmp_path], []).inputs))
     assert "both map to 'foo'" in msg
+
+
+def test_junctions_are_not_walked(tmp_path, monkeypatch):
+    # Only Windows has junctions, and they are not symlinks to `Path.is_symlink`.
+    tree(tmp_path, "ok.py", "loop/x.py")
+    monkeypatch.setattr(Path, "is_junction", lambda path: path.name == "loop")
+    assert keys(expand([tmp_path], [])) == ["ok"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="junctions only exist on Windows")
+def test_a_junction_to_a_parent_directory_does_not_loop(tmp_path):
+    tree(tmp_path, "walk/ok.py")
+    walk = tmp_path / "walk"
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(walk / "loop"), str(walk)], check=True)
+    assert keys(expand([walk], [])) == ["ok"]

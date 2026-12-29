@@ -83,11 +83,14 @@ def _walk(top: Path, excludes: list[str], errors: list[str]) -> list[Input]:
 
 
 def _walk_into(directory: Path, rel_dir: PurePosixPath, name: str, excludes: list[str]) -> bool:
-    """Whether the walk descends into the subdirectory ``name``: not hidden, skipped, a
-    symlink or excluded."""
+    """Whether the walk descends into the subdirectory ``name``: not hidden, skipped, a link
+    (a symlink or a Windows junction, which could lead back to a parent) or excluded."""
     if name.startswith(".") or name in _SKIPPED_DIRS:
         return False
-    return not (directory / name).is_symlink() and not _excluded(rel_dir / name, True, excludes)
+    path = directory / name
+    if path.is_symlink() or path.is_junction():
+        return False
+    return not _excluded(rel_dir / name, True, excludes)
 
 
 def _charted(
