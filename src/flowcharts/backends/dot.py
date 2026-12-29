@@ -8,6 +8,7 @@ import graphviz
 
 from flowcharts.backends.dot_runner import PICTURE_TIMEOUT, Warn, run_dot
 from flowcharts.ir import EXCEPTION_LABEL, Chart, NodeKind
+from flowcharts.text import escape_controls
 
 SHAPES: dict[NodeKind, str] = {
     NodeKind.START: "oval",
@@ -18,6 +19,11 @@ SHAPES: dict[NodeKind, str] = {
     NodeKind.RETURN: "parallelogram",
     NodeKind.RAISE: "octagon",
 }
+
+
+def _label(text: str) -> str:
+    # graphviz.escape() keeps backslashes in the text literal instead of DOT escapes like \n.
+    return graphviz.escape(escape_controls(text))
 
 
 def to_digraph(chart: Chart) -> graphviz.Digraph:
@@ -32,12 +38,11 @@ def to_digraph(chart: Chart) -> graphviz.Digraph:
         attrs = {"shape": SHAPES[node.kind]}
         if node.location is not None:
             attrs["tooltip"] = f"line {node.location.line}"
-        # escape() keeps backslashes in source text literal instead of DOT escapes like \n.
-        graph.node(node.id, label=graphviz.escape(node.label), **attrs)
+        graph.node(node.id, label=_label(node.label), **attrs)
     for edge in chart.edges:
         attrs = {}
         if edge.label is not None:
-            attrs["label"] = graphviz.escape(edge.label)
+            attrs["label"] = _label(edge.label)
         if edge.label == EXCEPTION_LABEL:
             attrs["style"] = "dashed"
         graph.edge(edge.source, edge.target, **attrs)

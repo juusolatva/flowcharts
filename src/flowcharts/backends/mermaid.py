@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from flowcharts.ir import EXCEPTION_LABEL, Chart, NodeKind
+from flowcharts.text import escape_controls
 
 # "{t}" is replaced by the escaped label.
 SHAPES: dict[NodeKind, str] = {
@@ -20,6 +21,7 @@ _ESCAPES = (("#", "#35;"), ('"', "#34;"), ("<", "#60;"), (">", "#62;"))
 
 
 def escape(text: str) -> str:
+    text = escape_controls(text)
     for char, entity in _ESCAPES:
         text = text.replace(char, entity)
     return text

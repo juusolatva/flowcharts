@@ -11,6 +11,7 @@ import re
 import sys
 
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def display(text: str) -> str:
@@ -20,6 +21,13 @@ def display(text: str) -> str:
     if text.isprintable():
         return text
     return "".join(c if c.isprintable() else _escape(c) for c in text)
+
+
+def escape_controls(text: str) -> str:
+    """Source text for a label, with control characters written as escapes (``\\x1b``), so
+    that showing the chart's DOT or Mermaid text cannot send sequences to the terminal. Unlike
+    :func:`display`, it keeps other unprintable characters, such as emoji joiners."""
+    return _CONTROL.sub(lambda match: _escape(match[0]), text)
 
 
 def _escape(char: str) -> str:
