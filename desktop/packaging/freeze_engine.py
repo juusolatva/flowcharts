@@ -25,6 +25,8 @@ NAME = "flowcharts-engine"
 EXCLUDED = ("ssl", "_ssl", "hashlib", "_hashlib", "decimal", "_decimal", "_pydecimal")
 # The distributions frozen into the engine; PyInstaller contributes its bootloader.
 PACKAGES = ("tree-sitter", "tree-sitter-go", "tree-sitter-python", "graphviz", "pyinstaller")
+# Licences of code compiled into a distribution that its wheel does not ship, in licenses/.
+EXTRA_LICENCES = {"tree-sitter": "tree-sitter-ICU-LICENSE.txt"}
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 NATIVE_LIBRARIES = {
     "zlib": "zlib licence, https://zlib.net",
@@ -81,7 +83,7 @@ def is_licence_file(file: metadata.PackagePath) -> bool:
 
 
 def package_licences(name: str) -> str:
-    """The licence files a distribution ships in its .dist-info directory."""
+    """The licence files in a distribution's .dist-info directory, plus those it leaves out."""
     try:
         distribution = metadata.distribution(name)
     except metadata.PackageNotFoundError:
@@ -93,6 +95,9 @@ def package_licences(name: str) -> str:
     ]
     if not texts:
         raise LookupError(f"{name} ships no licence file")
+    if name in EXTRA_LICENCES:
+        extra = ROOT / "desktop" / "packaging" / "licenses" / EXTRA_LICENCES[name]
+        texts.append(extra.read_text(encoding="utf-8"))
     return f"{name} {distribution.version}\n\n" + "\n".join(texts)
 
 

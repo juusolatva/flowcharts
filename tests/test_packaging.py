@@ -34,6 +34,13 @@ def test_engine_notices_carry_the_licences_of_what_is_bundled():
         assert library in text
 
 
+def test_engine_notices_carry_the_icu_licence_of_tree_sitter():
+    # The tree-sitter library compiles in ICU code, but its wheel ships only the MIT licence.
+    text = load("freeze_engine").engine_notices(("tree-sitter",))
+    assert "COPYRIGHT AND PERMISSION NOTICE (ICU 58 and later)" in text
+    assert "Nara Institute of Science" in text
+
+
 def test_zstd_is_listed_only_for_the_pythons_that_have_it():
     freeze = load("freeze_engine")
     assert "zstd" not in freeze.native_libraries((3, 13))

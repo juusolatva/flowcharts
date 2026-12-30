@@ -184,7 +184,9 @@ uv run --no-sync python desktop/packaging/smoke_test.py /path/to/unpacked/bin/fl
 
 The package's `README.txt` and `THIRD-PARTY-NOTICES.txt` come from `desktop/packaging/`, with
 the LGPL/GPL texts for Qt and ICU's licence in `licenses/`; the freeze script writes the
-engine's own `THIRD-PARTY-NOTICES.txt` from the licence files of what it bundles. Keep the
+engine's own `THIRD-PARTY-NOTICES.txt` from the licence files of what it bundles, plus
+`licenses/tree-sitter-ICU-LICENSE.txt` for the ICU code in tree-sitter, which its wheel leaves out
+(a copy of `lib/src/unicode/LICENSE` in the tree-sitter source). Keep the
 version in `desktop/CMakeLists.txt` in step with `pyproject.toml`.
 
 ## Deliberately not finished yet
